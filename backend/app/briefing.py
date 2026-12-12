@@ -51,7 +51,13 @@ Rules:
 - Official government alerts outrank news articles. Say when a point comes from news, not an agency.
 - Web results can be old or about somewhere else: ignore anything not about the Seattle area or not current.
 - Actions are short and concrete. Never tell someone to ignore an official instruction.
-- Use plain words. No markdown."""
+- Use plain words. No markdown.
+
+Status:
+- all_clear: no current hazard, outage or closure affecting the Seattle area in the sources. Help resources alone
+  (phone numbers, websites, shelters that are simply open) are not a hazard.
+- stay_alert: something current is worth knowing (an advisory, a watch, a local outage, a closure, poor air quality).
+- act_now: an official warning or an emergency that calls for action now."""
 
 
 class Section(BaseModel):
@@ -161,7 +167,10 @@ def check_citations(briefing: Briefing, sources: list[dict]) -> dict:
             "sources": [{"id": i, "title": by_id[i]["title"], "url": by_id[i]["url"], "kind": by_id[i]["kind"]}
                         for i in kept],
         })
-    return {"status": briefing.status, "headline": briefing.headline, "sections": sections,
+    # A warning label needs evidence: at least one hazard section (not "where to get help") must cite a source.
+    hazard_cited = any(sec["sources"] for sec in sections if sec["topic"] != "where_to_get_help")
+    status = briefing.status if hazard_cited else "all_clear"
+    return {"status": status, "headline": briefing.headline, "sections": sections,
             "droppedCitations": dropped}
 
 

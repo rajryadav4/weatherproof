@@ -66,3 +66,15 @@ def test_endpoint_with_fakes(monkeypatch):
     assert first["status"] == "stay_alert" and first["droppedCitations"] == 1 and first["webSearch"]
     assert first["sections"][0]["sources"][0]["url"] == "https://news.example"
     assert client.post("/api/briefing", json={"lat": 47.612, "lng": -122.331}).json()["cached"] is True
+
+
+def test_no_cited_hazard_means_all_clear():
+    quiet = briefing.Briefing(status="stay_alert", headline="Nothing current found.", sections=[
+        briefing.Section(topic="storms_heat", summary="No current reports found.", actions=[], source_ids=[]),
+        briefing.Section(topic="where_to_get_help", summary="City Light outage line.", actions=[], source_ids=[2]),
+    ])
+    assert briefing.check_citations(quiet, SOURCES)["status"] == "all_clear"
+
+
+def test_cited_hazard_keeps_status():
+    assert briefing.check_citations(_briefing([1]), SOURCES)["status"] == "stay_alert"
