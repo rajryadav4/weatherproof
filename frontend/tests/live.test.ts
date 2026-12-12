@@ -77,15 +77,17 @@ const testQuake = (demo = true): LiveEvent => ({
     hazard: 'earthquake', demo, simulate: { hazard: 'earthquake', at: 'point', lat: sodo.lat, lng: sodo.lng, size: 7.1 } },
 });
 
-test('a test earthquake sent at SoDo is moved to where you are now', () => {
-  const moved = personalizeTest(testQuake(), capitolHill);
+test('a test earthquake sent at SoDo is moved to about where you are now (to ~1 km, never your exact position)', () => {
+  const me = { lat: 47.62351, lng: -122.31987 };
+  const moved = personalizeTest(testQuake(), me);
   assert.equal(moved.kind, 'alert');
   if (moved.kind !== 'alert') return;
-  assert.deepEqual([moved.data.simulate?.lat, moved.data.simulate?.lng], [capitolHill.lat, capitolHill.lng]);
-  assert.equal(alertCovers(moved.data, capitolHill), true);
-  const sc = simScenario(moved, capitolHill)!;
-  assert.deepEqual(sc.origin, capitolHill);
-  assert.deepEqual(sc.event, capitolHill);
+  assert.deepEqual([moved.data.simulate?.lat, moved.data.simulate?.lng], [47.62, -122.32]);
+  assert.equal(alertCovers(moved.data, me), true);
+  const sc = simScenario(moved, me)!;
+  assert.deepEqual(sc.origin, me);                                     // you, kept in the browser
+  assert.deepEqual(sc.event, { lat: 47.62, lng: -122.32 });           // the event, which the server sees
+  const capitolHill = me;
   assert.equal(sc.hazard, 'earthquake');
   assert.equal(isHappeningToYou(moved, capitolHill), true);
 });
@@ -105,8 +107,9 @@ test('a test 911 incident is moved too', () => {
     data: { id: 'T1', type: 'Hazmat', lat: sodo.lat, lng: sodo.lng, time: '2026-12-12T20:00:00Z', source: 'seattle_fire', demo: true,
       hazard: 'hazmat', simulate: { hazard: 'hazmat', at: 'point', lat: sodo.lat, lng: sodo.lng, size: 300 } } };
   const moved = personalizeTest(inc, capitolHill);
-  assert.equal(moved.kind === 'incident' && moved.data.lat, capitolHill.lat);
-  assert.deepEqual(simScenario(moved, capitolHill)?.event, capitolHill);
+  assert.equal(moved.kind === 'incident' && moved.data.lat, 47.62);
+  assert.deepEqual(simScenario(moved, capitolHill)?.event, { lat: 47.62, lng: -122.32 });
+  assert.equal(isHappeningToYou(moved, capitolHill), true);           // still near you (within 1 km)
 });
 
 test('outside Seattle there is no simulation, so the app falls back to Pike Place', () => {
