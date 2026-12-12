@@ -410,7 +410,7 @@ export interface LiveFeed {
 /** A path the API returns (like a report's photo) as a full URL. */
 
 // ---- live briefing (Claude + Tavily) ----
-export interface BriefingSource { id: number; title: string; url: string | null; kind: 'official_alert' | 'official_911' | 'official_outlook' | 'official_web' | 'web' | 'changed' | 'help_center' }
+export interface BriefingSource { id: number; title: string; url: string | null; kind: 'official_alert' | 'official_911' | 'official_outlook' | 'official_zones' | 'official_web' | 'web' | 'changed' | 'help_center' }
 export interface BriefingSection { topic: string; label: string; summary: string; actions: string[]; sources: BriefingSource[] }
 export interface Briefing {
   status: 'all_clear' | 'stay_alert' | 'act_now';
@@ -508,8 +508,14 @@ export interface NewsPin { id: string; kind: 'outage' | 'closure' | 'smoke' | 's
 export interface NewsPins { pins: NewsPin[]; generatedAt: string; cached: boolean; sourceCount: number }
 export interface HelpCenter { name: string; kind: string; address: string; hours: string; website: string; description: string; sourceTitle: string; sourceUrl: string; lat: number | null; lng: number | null }
 export interface HelpCenters { centers: HelpCenter[]; generatedAt: string; cached: boolean; angles: number; sourceCount: number; cap: number; note: string }
-export interface HouseholdBody { adults: number; children: number; older_adults: number; mobility: string; medical: string; pets: string; home: string; car: boolean; notes: string; lat?: number; lng?: number; lang?: string; contacts: number }
-export interface HouseholdPlan { summary: string; meetingPoint: string; sections: { title: string; items: string[] }[]; places: { name: string; kindLabel: string; lat: number; lng: number; distanceM?: number; address: string | null }[]; generatedAt: string }
+export interface HouseholdBody { name: string; adults: number; children: number; older_adults: number; mobility: string; medical: string; pets: string; home: string; car: boolean; notes: string; lat: number; lng: number; lang?: string; contacts: number }
+export interface Threat { hazard: string; level: 'high' | 'moderate' | 'low'; why: string; actions: string[]; sources: { title: string; url: string }[]; official: boolean }
+export interface PlanPlace { name: string; kindLabel: string; lat: number; lng: number; distanceM?: number; address: string | null }
+export interface HouseholdPlan {
+  summary: string; threats: Threat[]; meetingPoint: string; evacuation: string; sections: { title: string; items: string[] }[];
+  neighborhood: string | null; places: PlanPlace[]; webSources: { title: string; url: string }[]; generatedAt: string;
+  home: { lat: number; lng: number; elevationM: number | null; zones: { hazard: string; kind: string; level: string; name: string; source: string }[]; exposure: { hazard: string; label: string; score: number; level: string }[] };
+}
 
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 

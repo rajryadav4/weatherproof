@@ -47,3 +47,16 @@ def test_endpoint_with_fake(monkeypatch):
     r = TestClient(app).post("/api/assistant", json={"message": "hi", "history": [{"role": "user", "text": "a"}],
                                                       "lat": 47.6, "lng": -122.3})
     assert r.json()["reply"] == "echo hi 1"
+
+
+def test_location_risk_and_monitor_tools(geodata_dir, monkeypatch):
+    from app import monitor
+    events = [{"id": "x", "monitor": "outages", "monitorName": "Power outages", "title": "Outage in Leschi",
+               "url": "https://n/1", "snippet": "", "published": None, "detectedAt": "now"}]
+    monkeypatch.setattr(monitor, "status", lambda: {"enabled": True, "events": events})
+    sources = []
+    tools = assistant._tools(47.61, -122.33, [], sources)
+    risk = json.loads(asyncio.run(_tool(tools, "get_location_risk").call({})))
+    assert {"zones", "exposure", "elevationM"} <= set(risk)
+    watched = json.loads(asyncio.run(_tool(tools, "get_web_monitor").call({})))
+    assert watched["events"][0]["title"] == "Outage in Leschi" and sources[0]["url"] == "https://n/1"

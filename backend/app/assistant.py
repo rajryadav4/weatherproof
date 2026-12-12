@@ -7,6 +7,7 @@ app offers turn-by-turn walking guidance to it.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -23,8 +24,13 @@ SYSTEM = """You are Weatherproof, a calm, practical assistant for people in Seat
 wildfire and smoke, power outages, road closures, earthquakes, floods and other emergencies, and where to get help.
 You can also answer general questions.
 
-Use your tools instead of guessing:
-- get_official_alerts and get_hazard_outlook for what is happening or coming near the person.
+Use your tools instead of guessing. For any question about hazards, alerts, safety, weather, outages or closures,
+check the official datasets FIRST, then add the web:
+- get_official_alerts (NWS, USGS earthquakes, FEMA IPAWS, Seattle Fire 911) and get_hazard_outlook (NOAA, NWS, USGS,
+  NASA EONET, GDACS, tsunami.gov, Open-Meteo weather and air quality) for what is happening or coming.
+- get_location_risk for the official hazard zones covering a place (FEMA flood, tsunami, landslide, liquefaction,
+  lahar), its exposure scores and elevation.
+- get_web_monitor for outage, closure, smoke and warning reports the web monitors found since they started.
 - find_safe_places for shelters, hospitals, emergency hubs and high ground.
 - web_search for anything current: outages, closures, news, open cooling or warming centers, or general facts.
 - read_page to read a search result in full when the snippet is not enough.
@@ -137,6 +143,34 @@ def _tools(lat: float | None, lng: float | None, actions: list[dict], sources: l
         return json.dumps(results)
 
     @beta_tool
+    async def get_location_risk(latitude: float | None = None, longitude: float | None = None) -> str:
+        """Official hazard data measured at a point: the hazard zones covering it (FEMA flood zones, WA DNR tsunami
+        inundation, Seattle landslide and liquefaction areas, USGS lahar), its 0-100 exposure scores for tsunami, flood,
+        earthquake and volcano, and ground elevation.
+
+        Args:
+            latitude: Latitude; leave empty to use the person's location.
+            longitude: Longitude; leave empty to use the person's location.
+        """
+        from . import features
+
+        a, b = where(latitude, longitude)
+        f = await asyncio.to_thread(features.home_facts, a, b)
+        return json.dumps({"zones": f["zones"], "exposure": f["exposure"], "elevationM": f["elevationM"]})
+
+    @beta_tool
+    async def get_web_monitor() -> str:
+        """New outage, road closure, air quality and storm or heat warning reports that the Tavily web monitors found
+        (search monitors flag new pages, page monitors and the crawler flag changed official pages)."""
+        from . import monitor
+
+        state = monitor.status()
+        for e in state["events"][:8]:
+            sources.append({"title": e["title"], "url": e["url"]})
+        return json.dumps({"enabled": state["enabled"], "events": [{k: e[k] for k in ("monitorName", "title", "url", "published", "detectedAt")}
+                                                                   for e in state["events"][:12]]})
+
+    @beta_tool
     async def read_page(url: str, focus: str = "") -> str:
         """Read a web page with Tavily Extract: the parts most relevant to `focus`. Use it on a search result when
         the snippet is not enough (an outage page, a closure notice, a shelter's hours).
@@ -173,7 +207,8 @@ def _tools(lat: float | None, lng: float | None, actions: list[dict], sources: l
         actions.append({"type": "navigate", "name": name, "lat": latitude, "lng": longitude, "reason": reason})
         return json.dumps({"ok": True, "note": "The app now shows a Navigate button with walking directions."})
 
-    return [get_official_alerts, get_hazard_outlook, find_safe_places, web_search, read_page, navigate_to]
+    return [get_official_alerts, get_hazard_outlook, get_location_risk, get_web_monitor, find_safe_places, web_search,
+            read_page, navigate_to]
 
 
 async def ask(message: str, history: list[dict], lat: float | None, lng: float | None, lang: str | None = None) -> dict:

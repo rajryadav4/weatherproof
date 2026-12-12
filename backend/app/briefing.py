@@ -42,6 +42,7 @@ power outages, road closures, and where to get help.
 
 You get numbered sources:
 - official_alert, official_911, official_outlook: government feeds.
+- official_zones: the official hazard maps at the location (zones, exposure scores, elevation).
 - official_web: pages from agencies and utilities, often with the page text read in full. Crawled pages show
   when they were published or last changed: prefer the newest, and do not present an old post as current.
 - web: other web results, usually news. Each web source shows its site.
@@ -86,7 +87,8 @@ _cache: dict[tuple, tuple[float, dict]] = {}
 
 
 def number_sources(official: dict, outlook: dict, web: list[dict], changes: list[dict] | None = None,
-                   help_rows: list[dict] | None = None, crawled: list[dict] | None = None) -> list[dict]:
+                   help_rows: list[dict] | None = None, crawled: list[dict] | None = None,
+                   risk: dict | None = None) -> list[dict]:
     """Give every piece of evidence an id Claude can cite."""
     sources: list[dict] = []
 
@@ -105,6 +107,11 @@ def number_sources(official: dict, outlook: dict, web: list[dict], changes: list
         url = (o.get("sources") or [{}])[0].get("url")
         add("official_outlook", f"Outlook: {o['title']}", url, f"{o['level']} {o['hazardLabel']}: {o['summary']}"[:700],
             o.get("validFrom"))
+    if risk:
+        zones = "; ".join(f"{z['name']} ({z['level']})" for z in risk.get("zones", [])) or "no official hazard zone covers it"
+        scores = ", ".join(f"{e['label']} {e['score']}/100" for e in risk.get("exposure", []))
+        add("official_zones", "Official hazard maps at this location", None,
+            f"Zones: {zones}. Exposure: {scores or 'not scored'}. Elevation: {risk.get('elevationM')} m.")
     for c in (changes or [])[:8]:
         add("changed", f"Changed: {c['title']}", c.get("url"), c.get("excerpt", "")[:700], c.get("at"),
             topic=c.get("topic"), site=c.get("site"))
@@ -181,7 +188,13 @@ async def build(lat: float, lng: float, official: dict, outlook: dict, lang: str
     changes = monitor.recent_changes(hours=24)
     help_rows = lists.cached_rows("help-centers")
     crawled = crawled_pages()
-    sources = number_sources(official, outlook, web, changes, help_rows, crawled)
+    from . import features
+
+    try:
+        risk = await asyncio.to_thread(features.home_facts, lat, lng)
+    except Exception:  # noqa: BLE001 - the briefing works without it
+        risk = None
+    sources = number_sources(official, outlook, web, changes, help_rows, crawled, risk)
     briefing = await asyncio.to_thread(ask_claude, sources, lat, lng, lang)
     result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": bool(web) or note is None,
               "webEvidence": summarize_web(web), "stack": stack(web, changes, help_rows, crawled), "note": note,
