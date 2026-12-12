@@ -16,6 +16,15 @@ export async function requestNotify(): Promise<NotifyState> {
   try { return await Notification.requestPermission() as NotifyState; } catch { return notifyState(); }
 }
 
+/** A system notification, when the person allowed them. */
+export function notify(title: string, body: string, tag: string) {
+  if (notifyState() !== 'granted') return;
+  try {
+    const n = new Notification(title, { body: body.slice(0, 240), tag, icon: `${import.meta.env.BASE_URL}favicon.svg` });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch { /* some browsers only allow notifications from a service worker */ }
+}
+
 export function useCalamityNotify(alerts: Alert[], onNew: (a: Alert) => void) {
   const seen = useRef<Set<string>>(new Set(readJson<string[]>(SEEN_KEY, [])));
   const cb = useRef(onNew);
@@ -27,14 +36,6 @@ export function useCalamityNotify(alerts: Alert[], onNew: (a: Alert) => void) {
     writeJson(SEEN_KEY, [...seen.current].slice(-200));
     const top = fresh[0];
     cb.current(top);
-    if (notifyState() === 'granted') {
-      try {
-        const n = new Notification(`${top.event}: Weatherproof`, {
-          body: `${top.headline || top.hazardLabel}${top.instruction ? `\n${top.instruction}` : ''}`.slice(0, 240),
-          tag: `wp-${top.id}`, icon: `${import.meta.env.BASE_URL}favicon.svg`,
-        });
-        n.onclick = () => { window.focus(); n.close(); };
-      } catch { /* some browsers only allow notifications from a service worker */ }
-    }
+    notify(`${top.event}: Weatherproof`, `${top.headline || top.hazardLabel}${top.instruction ? `\n${top.instruction}` : ''}`, `wp-${top.id}`);
   }, [alerts]);
 }

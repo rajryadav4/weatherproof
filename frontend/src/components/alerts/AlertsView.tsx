@@ -13,6 +13,8 @@ import More from '../More';
 import { Icon } from '../ui';
 import AlertCard, { sourceFreshness } from './AlertCard';
 import OutlookCard from './OutlookCard';
+import WebWatch from './WebWatch';
+import type { MonitorState } from '../../api';
 
 export type LayerState = 'idle' | 'loading' | 'ready' | 'unavailable';
 
@@ -30,6 +32,7 @@ interface Props {
   hazardLayer: string | null;
   onHazardLayer: (h: string | null) => void;
   layerState: LayerState;
+  monitor: MonitorState | null;
 }
 
 export default function AlertsView(props: Props) {
@@ -86,6 +89,8 @@ export default function AlertsView(props: Props) {
           </p>
         </More>
       </div>
+
+      <WebWatch state={props.monitor} />
 
       <OutlookCard state={props.outlook} hasLocation={location !== null} />
 

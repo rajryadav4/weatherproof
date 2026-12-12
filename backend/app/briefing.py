@@ -128,7 +128,22 @@ async def web_search() -> tuple[list[dict], str | None]:
                 for r in body.get("results", []) if r.get("url")]
 
     batches = await asyncio.gather(*(one(t, p) for t, p in SEARCHES.items()))
-    return [r for batch in batches for r in batch], None
+    results = [r for batch in batches for r in batch]
+    # Tavily Extract: read the top outage and closure pages in full (the parts about Seattle), not just the snippet.
+    top = [next((r for r in results if r["topic"] == t), None) for t in ("outages", "road_closures")]
+    urls = [r["url"] for r in top if r]
+    if urls:
+        from . import tavily_extras
+
+        try:
+            pages = await tavily_extras.extract(urls, query="Seattle outage closure affected areas times", chunks=3)
+        except Exception:  # noqa: BLE001 - the snippet is still there
+            pages = {}
+        for r in results:
+            if pages.get(r["url"]):
+                r["content"] = pages[r["url"]][:1400]
+                r["extracted"] = True
+    return results, None
 
 
 def number_sources(official: dict, outlook: dict, web: list[dict]) -> list[dict]:

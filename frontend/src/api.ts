@@ -431,6 +431,15 @@ export interface AskBody { message: string; history: AskTurn[]; lat?: number; ln
 export interface NavigateAction { type: 'navigate'; name: string; lat: number; lng: number; reason: string }
 export interface AskReply { reply: string; actions: NavigateAction[]; sources: { title: string; url: string }[]; model: string }
 
+// ---- Tavily Research and Monitor ----
+export interface ResearchState { id: string; status: string; report: string | null; sources: { title: string; url: string }[]; error: string | null }
+export interface MonitorEvent { id: string; monitor: string; monitorName: string; title: string; url: string; snippet: string; published: string | null; detectedAt: string }
+export interface MonitorState {
+  enabled: boolean; cadenceMinutes: number; maxAgeHours: number;
+  monitors: { key: string; name: string; query: string; lastRun: string | null; baseline: number; error: string | null }[];
+  events: MonitorEvent[];
+}
+
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 
 export const api = {
@@ -452,6 +461,9 @@ export const api = {
   parking: (body: ParkingBody, signal?: AbortSignal) => post<ParkingResult>('/api/parking', { ...body, near: pt(body.near) }, signal),
 
   ask: (body: AskBody, signal?: AbortSignal) => post<AskReply>('/api/assistant', body, signal),
+  startResearch: (question: string) => post<{ id: string; status: string }>('/api/research', { question }),
+  research: (id: string, signal?: AbortSignal) => get<ResearchState>(`/api/research/${encodeURIComponent(id)}`, signal),
+  monitor: (signal?: AbortSignal) => get<MonitorState>('/api/monitor', signal),
 
   hazards: (signal?: AbortSignal) => get<{ hazards: Hazard[] }>('/api/hazards', signal),
   safePlaces: (bbox: BBox, kinds: string[], signal?: AbortSignal) => {

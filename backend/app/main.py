@@ -12,8 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from dotenv import load_dotenv
 
-from . import alerts_store, config, outlook_store, privacy
-from .routers import alerts, assistant, briefing, hazard, hazard_zones, outlook, safe_places, simulate
+from . import alerts_store, config, monitor, outlook_store, privacy
+from .routers import alerts, assistant, briefing, hazard, hazard_zones, outlook, safe_places, simulate, tavily
 
 load_dotenv(config.REPO / ".env")  # TAVILY_API_KEY, ANTHROPIC_API_KEY and settings, if a .env exists
 privacy.install()
@@ -24,9 +24,11 @@ async def lifespan(_app: FastAPI):
     # Load the alerts and outlook snapshots; start their refreshers unless WEATHERPROOF_OFFLINE is set.
     refresher = alerts_store.start()
     outlook_refresher = outlook_store.start()
+    web_monitor = monitor.start()
     try:
         yield
     finally:
+        await monitor.stop(web_monitor)
         await outlook_store.stop(outlook_refresher)
         await alerts_store.stop(refresher)
 
@@ -43,7 +45,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-for module in (alerts, assistant, briefing, hazard, hazard_zones, outlook, safe_places, simulate):
+for module in (alerts, assistant, briefing, hazard, hazard_zones, outlook, safe_places, simulate, tavily):
     app.include_router(module.router, prefix="/api")
 
 

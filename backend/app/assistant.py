@@ -27,6 +27,7 @@ Use your tools instead of guessing:
 - get_official_alerts and get_hazard_outlook for what is happening or coming near the person.
 - find_safe_places for shelters, hospitals, emergency hubs and high ground.
 - web_search for anything current: outages, closures, news, open cooling or warming centers, or general facts.
+- read_page to read a search result in full when the snippet is not enough.
 - navigate_to when the person wants to go somewhere, or when they are in danger and need a safe place. Pick the place
   with find_safe_places first, then call navigate_to with its exact name and coordinates. The app then shows a walking
   route with spoken turn-by-turn directions.
@@ -136,6 +137,28 @@ def _tools(lat: float | None, lng: float | None, actions: list[dict], sources: l
         return json.dumps(results)
 
     @beta_tool
+    async def read_page(url: str, focus: str = "") -> str:
+        """Read a web page with Tavily Extract: the parts most relevant to `focus`. Use it on a search result when
+        the snippet is not enough (an outage page, a closure notice, a shelter's hours).
+
+        Args:
+            url: The page URL, usually from web_search.
+            focus: What you need from the page, e.g. "which neighborhoods are without power".
+        """
+        from . import tavily_extras
+
+        try:
+            pages = await tavily_extras.extract([url], query=focus or None, chunks=3)
+        except tavily_extras.TavilyUnavailable as exc:
+            return json.dumps({"error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            return json.dumps({"error": f"could not read the page: {type(exc).__name__}"})
+        if not pages:
+            return json.dumps({"error": "the page could not be read"})
+        sources.append({"title": url, "url": url})
+        return json.dumps({"url": url, "text": next(iter(pages.values()))})
+
+    @beta_tool
     async def navigate_to(name: str, latitude: float, longitude: float, reason: str = "") -> str:
         """Offer turn-by-turn walking directions to a place. Use exact coordinates from find_safe_places.
 
@@ -150,7 +173,7 @@ def _tools(lat: float | None, lng: float | None, actions: list[dict], sources: l
         actions.append({"type": "navigate", "name": name, "lat": latitude, "lng": longitude, "reason": reason})
         return json.dumps({"ok": True, "note": "The app now shows a Navigate button with walking directions."})
 
-    return [get_official_alerts, get_hazard_outlook, find_safe_places, web_search, navigate_to]
+    return [get_official_alerts, get_hazard_outlook, find_safe_places, web_search, read_page, navigate_to]
 
 
 async def ask(message: str, history: list[dict], lat: float | None, lng: float | None) -> dict:

@@ -8,6 +8,7 @@ import AskView from './components/ask/AskView';
 import SimView from './components/sim/SimView';
 import type { Target } from './components/survival/SurvivalSheet';
 import { useCalamityNotify } from './hooks/useCalamityNotify';
+import { useMonitor } from './hooks/useMonitor';
 import BriefingView from './components/briefing/BriefingView';
 import HelpSheet from './components/easy/HelpSheet';
 import MapTools from './components/MapTools';
@@ -170,6 +171,7 @@ export default function App() {
   const routeTo = navigateTo;
 
   // Calamity notifications: a system notification (when allowed) and a toast for each new alert covering you.
+  const webWatch = useMonitor((e) => showToast(`${e.monitorName}: ${e.title}`, { duration: 10000, actionLabel: 'View', onAction: () => go('alerts') }));
   useCalamityNotify(survival.alerts, (a) => showToast(`Alert near you: ${a.event}. ${a.headline ?? ''}`, { duration: 12000, actionLabel: 'View', onAction: () => go('alerts') }));
 
   const onDemo = (h: string) => {
@@ -223,7 +225,7 @@ export default function App() {
                   <AlertsView alerts={survival.alerts} state={alertsState}
                     status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}
                     demoActive={survival.demoActive} onSurvival={survival.start} onDemo={onDemo} onClearDemo={survival.clearDemo}
-                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} />
+                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} monitor={webWatch} />
                 )}
                 {view === 'places' && (
                   <PlacesView hazard={shownPlacesHazard} onHazard={setPlacesHazard} nearest={nearest} areas={safeAreas}
