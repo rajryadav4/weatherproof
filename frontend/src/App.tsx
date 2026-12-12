@@ -30,6 +30,7 @@ import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts } from './lib/danger';
 import { describe, inSimRegion, isHappeningToYou, isRelevant, isUrgent, linkOf, personalizeTest, simScenario, simulatorHash, type LiveEvent } from './lib/live';
 import { autoSimulate, notify, notifyEvent, onLiveEvent, startLive } from './lib/liveStore';
+import { keepSimOrigin } from './lib/simOrigin';
 import EventAlarm, { type Alarm } from './components/EventAlarm';
 import { guidanceFor } from './lib/guidance';
 import { destPoint, runSimulation } from './simulator/api';
@@ -151,7 +152,8 @@ export default function App() {
       const sc = simScenario(ev, here)!;
       const title = ev.kind === 'alert' ? (ev.data.headline || ev.data.event || 'Official alert') : `${ev.data.type ?? 'Emergency'} near you`;
       const demo = Boolean(ev.data.demo);
-      const url = `${import.meta.env.BASE_URL}?guide=${encodeURIComponent(simulatorHash(sc, title, demo))}`;
+      // Your position stays in this browser: the link carries only the key it is kept under (lib/simOrigin.ts).
+      const url = `${import.meta.env.BASE_URL}?guide=${encodeURIComponent(simulatorHash(sc, title, demo, keepSimOrigin(sc.origin)))}`;
       const body = ev.kind === 'alert'
         ? `${ev.data.sender ? `${ev.data.sender}. ` : ''}Tap to be guided to the nearest safe place.`
         : 'Seattle Fire 911 dispatch nearby. Tap to be guided to the nearest safe place.';
@@ -190,7 +192,8 @@ export default function App() {
     try {
       if (!(sc.hazard in HAZARD_BY_KEY)) return;
       const base = defaultScenario(sc.hazard as HazardKey);
-      const r = await runSimulation({ ...base, origin: sc.origin, event: sc.event, size: sc.size ?? base.size, mode: 'walk' });
+      // Private: the server gets only the event; the browser works out the rest (simulator/private.ts).
+      const r = await runSimulation({ ...base, origin: sc.origin, event: sc.event, size: sc.size ?? base.size, mode: 'walk', private: true });
       const d = r.destination ? destPoint(r.destination) : null;
       if (!target && d) target = toTarget({ name: d.name, lat: d.lat, lng: d.lng, detail: r.destination!.reason, distanceM: r.route?.distanceM ?? d.distanceM });
       setGuide((g) => (g ? { ...g, target, zone: r.affected as GeoJSON.FeatureCollection } : g));

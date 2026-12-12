@@ -2,6 +2,7 @@
 
 import type { Feature, FeatureCollection, LineString, MultiPolygon, Polygon } from 'geojson';
 import { ApiError, apiRequest } from '../api';
+import { runPrivateSimulation } from './private';
 import type { HazardKey, LatLng, Scenario } from './scenario';
 
 export type Level = 'severe' | 'moderate';
@@ -70,6 +71,7 @@ export const fetchPresets = (signal?: AbortSignal) => apiRequest.get<Presets>('/
 
 export async function runSimulation(s: Scenario, signal?: AbortSignal): Promise<SimResult> {
   if (!s.origin || !s.event) throw new Error('Place yourself and the event on the map first.');
+  if (s.private) return runPrivateSimulation(s, signal);  // your position stays in the browser
   const params: Record<string, unknown> = {};
   if (['wildfire', 'hazmat', 'storm', 'air_quality', 'volcano'].includes(s.hazard)) {
     params.windDeg = s.windDeg;

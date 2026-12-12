@@ -1,5 +1,8 @@
 // Weatherproof simulator: hazards, scenarios and the shareable scenario URL (presets come from GET /api/simulate/presets).
-// Everything a scenario needs lives in the URL hash, so a link replays it; nothing is stored server-side.
+// Everything a scenario needs lives in the URL hash, so a link replays it; nothing is stored server-side. A private scenario
+// (an event near you, `p=1`) is the exception: your position stays in this browser (`k=` is its key, lib/simOrigin.ts).
+
+import { readSimOrigin } from '../lib/simOrigin';
 
 export type HazardKey =
   | 'earthquake' | 'tsunami' | 'flood' | 'storm' | 'winter' | 'wildfire' | 'heat'
@@ -20,6 +23,10 @@ export interface Scenario {
   tsunami: TsunamiScenario;
   depthM: number;
   mode: Mode;
+  /** Private: your position never goes to the server or into the link (the simulation of an event near you). */
+  private?: boolean;
+  /** Where the app kept your position in this browser (lib/simOrigin.ts). */
+  originKey?: string;
 }
 
 export interface SizeSpec { label: string; min: number; max: number; step: number; def: number; unit: 'magnitude' | 'm' }
@@ -105,7 +112,7 @@ const pt = (p: LatLng) => `${fix(p.lat)},${fix(p.lng)}`;
 export function encodeScenario(s: Scenario, play = false): string {
   const q = new URLSearchParams();
   q.set('h', s.hazard);
-  if (s.origin) q.set('o', pt(s.origin));
+  if (s.private) { q.set('p', '1'); if (s.originKey) q.set('k', s.originKey); } else if (s.origin) q.set('o', pt(s.origin));
   if (s.event) q.set('e', pt(s.event));
   q.set('s', String(s.size));
   q.set('m', s.mode);
@@ -131,7 +138,9 @@ export function decodeScenario(hash: string): { scenario: Scenario; play: boolea
   if (!hazard || !(hazard in HAZARD_BY_KEY)) return null;
   const s = defaultScenario(hazard);
   const spec = HAZARD_BY_KEY[hazard].size;
-  s.origin = parsePoint(q.get('o'));
+  s.private = q.get('p') === '1';
+  s.originKey = q.get('k') ?? undefined;
+  s.origin = s.private ? readSimOrigin(q.get('k')) : parsePoint(q.get('o'));
   s.event = parsePoint(q.get('e'));
   const size = Number(q.get('s'));
   if (Number.isFinite(size) && q.get('s')) s.size = clamp(size, spec.min, spec.max);

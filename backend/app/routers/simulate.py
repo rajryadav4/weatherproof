@@ -124,17 +124,25 @@ class SimulateRequest(BaseModel):
     mode: Literal["walk", "drive"] = "walk"
 
 
+class ZonesRequest(BaseModel):
+    """POST /api/simulate/zones: the event only. There is no origin field (extra fields are refused), so the user's
+    position cannot reach the server; the page works out status, destination and route itself."""
+    model_config = ConfigDict(extra="forbid")
+    hazard: str
+    event: Event
+
+
 def in_region(p: LatLng) -> bool:
     return (SEATTLE["south"] - MARGIN_LAT <= p.lat <= SEATTLE["north"] + MARGIN_LAT
             and SEATTLE["west"] - MARGIN_LNG <= p.lng <= SEATTLE["east"] + MARGIN_LNG)
 
 
-def validate(req: SimulateRequest) -> tuple[str, float, dict]:
+def validate(req: SimulateRequest | ZonesRequest) -> tuple[str, float, dict]:
     hazard = req.hazard.strip().lower()
     if hazard not in HAZARDS:
         raise HTTPException(422, f"unknown hazard '{req.hazard}'; use {', '.join(HAZARDS)}")
-    for name, point in (("origin", req.origin), ("event", req.event)):
-        if not in_region(point):
+    for name, point in (("origin", getattr(req, "origin", None)), ("event", req.event)):
+        if point is not None and not in_region(point):
             raise HTTPException(422, (
                 f"The {name} is outside the simulator's data region. The simulator covers Seattle: latitude "
                 f"{SEATTLE['south']} to {SEATTLE['north']}, longitude {SEATTLE['west']} to {SEATTLE['east']}, "
@@ -441,4 +449,81 @@ def simulate(req: SimulateRequest, response: Response) -> dict:
         "alternatives": alternatives,
         "route": route,
         "timeline": [{"tMinutes": round(t, 1), "label": label} for t, label in timeline],
+    }
+
+
+# Private simulations (an event happening near you): candidate places within this distance of the event, at most this
+# many, and the high-ground cells nearest the event. The page ranks them by its own distance.
+PRIVATE_PLACES_RADIUS_M = 25_000
+PRIVATE_MAX_PLACES = 400
+PRIVATE_MAX_HIGH_GROUND = 600
+
+
+@router.post("/simulate/zones")
+def simulate_zones(req: ZonesRequest, response: Response) -> dict:
+    """The parts of a simulation that do not depend on where the user is, for a page that keeps the user's position
+    to itself (the simulation of a live event). Same zones, growth, timeline and guidance as POST /api/simulate, plus:
+    `plans` (action and guidance for each user status), `places` (suitable safe places around the event, with their
+    zone flags and kind rank), `highGround` (for tsunami and flood) and `rules` (what the page needs to rank places
+    and time the plan). The page then decides the status, the destination and the route itself (lib: simulator/private.ts)."""
+    hazard, size, params = validate(req)
+    event = (req.event.lat, req.event.lng)
+    ground = terrain.terrain() if hazard in models.TERRAIN_HAZARDS else None
+    elevations, water = ground if ground else (None, set())
+    zones = models.build(hazard, event[0], event[1], size, params, ground)
+    sev, mod = finalize(zones)
+    growth = [(t, gm) for t, gm in zones.growth if gm is not None and not gm.is_empty]
+    cells = zone_cells(sev, mod)
+
+    kinds = geodata.HAZARD_PLACE_KINDS[hazard]
+    rank = {k: i for i, k in enumerate(kinds, 1)}
+    places = []
+    for p in geodata.places_near(event[0], event[1], PRIVATE_PLACES_RADIUS_M, kinds=kinds)[:PRIVATE_MAX_PLACES]:
+        item = p.as_json()
+        item.pop("distanceM", None)  # distance from the event, not from the user: the page computes its own
+        places.append({"place": item, "rank": rank[p.kind], "inSevere": geo.contains(sev, p.lat, p.lng),
+                       "inModerate": geo.contains(mod, p.lat, p.lng)})
+
+    high = []
+    if elevations and zones.high_ground_m is not None:
+        affected = set(cells["severe"]) | set(cells["moderate"]) | set(water)
+        for cell, elev in elevations.items():
+            if elev >= zones.high_ground_m and cell not in affected:
+                lat, lng = terrain.cell_center(cell)
+                high.append((geo.meters(event[0], event[1], lat, lng), round(lat, 6), round(lng, 6), round(elev)))
+        high = [{"lat": la, "lng": ln, "elevationM": e} for _, la, ln, e in sorted(high)[:PRIVATE_MAX_HIGH_GROUND]]
+
+    plans = {}
+    for status in ("inside_severe", "inside_moderate", "outside"):
+        action, headline, now, steps = gd.plan(hazard, status)
+        plans[status] = {"action": action, "actionLabel": gd.ACTION_LABEL[action], "headline": headline,
+                         "now": now, "guidance": steps}
+    sources = list(zones.sources)
+    if places:
+        sources.append(geodata.attribution(["places"]))
+    response.headers.update(NO_STORE)
+    return {
+        "scenario": {
+            "hazard": hazard, "hazardLabel": HAZARDS[hazard]["label"],
+            "event": {"lat": event[0], "lng": event[1], "size": size, "params": params},
+            "simulated": True, "label": "SIMULATION, not a real alert",
+            "model": zones.model, "sources": sources, "details": zones.extra,
+        },
+        "disclaimer": DISCLAIMER,
+        "affected": {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"level": level}, "geometry": gj}
+            for level, gj in (("moderate", geo.geojson(mod)), ("severe", geo.geojson(sev))) if gj]},
+        "growth": [{"tMinutes": t, "geometry": geo.geojson(gm)} for t, gm in growth],
+        "cells": cells,
+        "timeline": [{"tMinutes": float(t), "label": label} for t, label in zones.timeline],
+        "plans": plans,
+        "places": places,
+        "highGround": high,
+        "rules": {
+            "downwind": zones.downwind, "highGroundM": zones.high_ground_m,
+            "indoorRefuge": hazard in INDOOR_REFUGE, "indoorHazard": hazard in INDOOR_HAZARDS,
+            "underground": sorted(UNDERGROUND), "openGround": sorted(OPEN_GROUND),
+            "leaveAfterMin": LEAVE_AFTER_MIN.get(hazard, 0), "firstWaveMin": zones.extra.get("firstWaveMin"),
+            "escapeAlongWind": hazard in ("wildfire", "hazmat", "volcano"),
+        },
     }

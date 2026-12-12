@@ -491,3 +491,27 @@ def test_terrain_uses_the_built_outlook_grid_before_downloading(monkeypatch, tmp
         assert terrain.terrain() == ({6040: 12.5, 6041: 3.0}, {6042})
     finally:
         terrain.reset()
+
+
+# ---- POST /api/simulate/zones: the private simulation (the user's position never reaches the server) ----
+
+def test_zones_refuses_an_origin_and_matches_the_full_simulation(client):
+    event = {"lat": 47.596, "lng": -122.329, "size": 4000}
+    assert client.post("/api/simulate/zones", json={"hazard": "storm", "event": event,
+                                                    "origin": {"lat": 47.61, "lng": -122.34}}).status_code == 422
+    r = client.post("/api/simulate/zones", json={"hazard": "storm", "event": event})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    z = r.json()
+    assert "origin" not in z["scenario"] and "share" not in z
+    assert set(z["plans"]) == {"inside_severe", "inside_moderate", "outside"}
+    assert z["places"] and all("distanceM" not in c["place"] for c in z["places"])
+    full = client.post("/api/simulate", json={"hazard": "storm", "event": event, "origin": {"lat": 47.61, "lng": -122.34}}).json()
+    assert z["affected"] == full["affected"] and z["cells"] == full["cells"]   # the same zones as the full simulation
+    assert z["plans"][full["userStatus"]]["action"] == full["action"]
+    assert z["rules"]["downwind"] is not None
+
+
+def test_zones_gives_high_ground_for_a_tsunami(client):
+    z = client.post("/api/simulate/zones", json={"hazard": "tsunami", "event": {"lat": 47.6, "lng": -122.36, "size": 3000}}).json()
+    assert z["rules"]["highGroundM"] is not None and z["highGround"]
+    assert all(set(g) == {"lat", "lng", "elevationM"} for g in z["highGround"][:5])

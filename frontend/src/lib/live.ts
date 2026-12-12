@@ -97,11 +97,15 @@ export const inSimRegion = (p: Here) => p.lat >= SIM_REGION.s && p.lat <= SIM_RE
 export interface SimScenario { hazard: string; origin: Here; event: Here; size?: number }
 
 /** The simulation for a real event and where you are, or null when it can't be simulated here. */
+/** A point snapped to a 0.01 degree grid (about 1 km): close enough to simulate an area alert, not a position. */
+export const coarse = (p: Here): Here => ({ lat: Math.round(p.lat * 100) / 100, lng: Math.round(p.lng * 100) / 100 });
+
 export function simScenario(ev: LiveEvent, here: Here | null): SimScenario | null {
   if (!here || (ev.kind !== 'alert' && ev.kind !== 'incident')) return null;
   const hint = ev.data.simulate;
   if (!hint || (ev.kind === 'alert' && ev.data.ended)) return null;
-  const event = hint.at === 'user' ? here : hint.lat != null && hint.lng != null ? { lat: hint.lat, lng: hint.lng } : null;
+  // An area alert is simulated around you; its centre is snapped to about 1 km so it does not give away where you are.
+  const event = hint.at === 'user' ? coarse(here) : hint.lat != null && hint.lng != null ? { lat: hint.lat, lng: hint.lng } : null;
   if (!event || !inSimRegion(here) || !inSimRegion(event)) return null;
   return { hazard: hint.hazard, origin: here, event, size: hint.size };
 }
@@ -127,12 +131,15 @@ export function isHappeningToYou(ev: LiveEvent, here: Here | null): boolean {
 
 const fix = (n: number) => n.toFixed(5).replace(/\.?0+$/, '');
 
-/** The simulator link that starts this scenario right away (simulator/scenario.ts decodes it; `live` marks a real event). */
-export function simulatorHash(sc: SimScenario, title: string, test = false): string {
+/** The simulator link that starts this scenario right away (simulator/scenario.ts decodes it; `live` marks a real event).
+ *  It never carries your position: `k` is the key under which the app kept it in this browser (lib/simOrigin.ts), and
+ *  `p=1` runs the simulation privately (the server gets only the event; simulator/private.ts does the rest). */
+export function simulatorHash(sc: SimScenario, title: string, test = false, originKey?: string): string {
   const q = new URLSearchParams();
   q.set('h', sc.hazard);
-  q.set('o', `${fix(sc.origin.lat)},${fix(sc.origin.lng)}`);
   q.set('e', `${fix(sc.event.lat)},${fix(sc.event.lng)}`);
+  q.set('p', '1');
+  if (originKey) q.set('k', originKey);
   if (sc.size != null) q.set('s', String(sc.size));
   q.set('m', 'walk');
   q.set('live', test ? 'test' : '1');

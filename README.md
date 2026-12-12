@@ -54,8 +54,13 @@ And everywhere:
   `LIVE_TEST_EVENTS=1`).
 - **Where the Tavily features live.** **Now** shows the live Tavily updates (live feed, what changed by Monitor, official
   pages kept current by Crawl) under the briefing. **Ask Tavily** holds every question to the web in one conversation:
-  Ask, Check a rumor, Who runs it? (Entity), Lists and Deep research. **Alerts** holds notifications. The backend attaches the scenario hint (`app/simulation/from_event.py`); your location never leaves
-  the browser.
+  Ask, Check a rumor, Who runs it? (Entity), Lists and Deep research. **Alerts** holds notifications. The backend attaches the scenario hint (`app/simulation/from_event.py`).
+- **Your position stays on your device in event simulations.** The simulator link carries no position (only `p=1` and
+  a one-time key; the app keeps the position in this browser, `lib/simOrigin.ts`). The server gets only the event
+  (`POST /api/simulate/zones`, which refuses an `origin` field) and returns the zones, the guidance for each status and
+  the safe places around the event; the browser decides your status, the place to go and the route
+  (`simulator/private.ts`, same rules as `POST /api/simulate`). Only the public routing service sees the route's end
+  points. Area alerts (wind, heat, smoke) are simulated around you, snapped to about 1 km.
 
 ---
 

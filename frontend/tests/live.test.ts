@@ -48,11 +48,12 @@ test('a real event becomes a simulation where you are', () => {
   const sc = simScenario(quake, here);
   assert.deepEqual(sc, { hazard: 'earthquake', origin: here, event: { lat: 47.6, lng: -122.3 }, size: 5.1 });
   assert.equal(isHappeningToYou(quake, here), true);
-  const hash = simulatorHash(sc!, 'M 5.1 - Seattle');
-  assert.equal(hash, 'h=earthquake&o=47.61,-122.33&e=47.6,-122.3&s=5.1&m=walk&live=1&t=M+5.1+-+Seattle');
+  const hash = simulatorHash(sc!, 'M 5.1 - Seattle', false, 'abc123');
+  assert.equal(hash, 'h=earthquake&e=47.6,-122.3&p=1&k=abc123&s=5.1&m=walk&live=1&t=M+5.1+-+Seattle');
+  assert.doesNotMatch(hash, /47\.61|-122\.33/);                      // your position is never in the link
 
   const wind = alert({ simulate: { hazard: 'storm', at: 'user' } });
-  assert.deepEqual(simScenario(wind, here)?.event, here);           // an area alert is placed where you are
+  assert.deepEqual(simScenario(wind, { lat: 47.61234, lng: -122.33456 })?.event, { lat: 47.61, lng: -122.33 });  // around you, to ~1 km
   assert.equal(simScenario(wind, { lat: 46.0, lng: -122.3 }), null);    // outside the simulator's region
   assert.equal(simScenario(alert({ simulate: null }), here), null);
   assert.equal(simScenario(alert({ ended: true, simulate: { hazard: 'storm', at: 'user' } }), here), null);

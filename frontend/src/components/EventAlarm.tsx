@@ -4,7 +4,9 @@
 // to that place. Nothing starts on its own.
 
 import { useEffect, useState } from 'react';
-import { api, type NearestPlace } from '../api';
+import type { NearestPlace } from '../api';
+import { destPoint, runSimulation } from '../simulator/api';
+import { defaultScenario, HAZARD_BY_KEY, type HazardKey } from '../simulator/scenario';
 import { formatDistance } from '../lib/format';
 import { askNotify, notifyAllowed, notifySupported } from '../lib/liveStore';
 import type { SimScenario } from '../lib/live';
@@ -20,6 +22,18 @@ export interface Alarm {
 
 const walkMin = (m: number) => Math.max(1, Math.round(m / 80));
 
+/** The safe place the event's simulation sends you to (outside the danger zone, suited to the hazard), computed privately. */
+async function nearestPrivately(sc: SimScenario, signal: AbortSignal): Promise<NearestPlace | null> {
+  if (!(sc.hazard in HAZARD_BY_KEY)) return null;
+  const base = defaultScenario(sc.hazard as HazardKey);
+  const r = await runSimulation({ ...base, origin: sc.origin, event: sc.event, size: sc.size ?? base.size, mode: 'walk', private: true }, signal);
+  if (!r.destination) return null;
+  const d = destPoint(r.destination);
+  const kindLabel = r.destination.place?.kindLabel ?? (r.destination.area?.kind === 'high_ground' ? 'High ground' : 'Open area');
+  return { ...(r.destination.place ?? {}), name: d.name, kindLabel, lat: d.lat, lng: d.lng,
+    distanceM: r.route?.distanceM ?? d.distanceM, address: r.destination.place?.address ?? null } as unknown as NearestPlace;
+}
+
 export default function EventAlarm({ alarm, onClose, onTakeMe }: {
   alarm: Alarm; onClose: () => void; onTakeMe: (alarm: Alarm, place: NearestPlace | null) => void;
 }) {
@@ -29,8 +43,8 @@ export default function EventAlarm({ alarm, onClose, onTakeMe }: {
   useEffect(() => {
     const c = new AbortController();
     setPlace(undefined);
-    api.nearestSafePlaces(alarm.sc.origin.lat, alarm.sc.origin.lng, alarm.sc.hazard, 1, c.signal)
-      .then((r) => setPlace(r.places[0] ?? null)).catch(() => { if (!c.signal.aborted) setPlace(null); });
+    // The nearest suitable safe place, worked out in this browser: the server gets only the event, never where you are.
+    nearestPrivately(alarm.sc, c.signal).then(setPlace).catch(() => { if (!c.signal.aborted) setPlace(null); });
     return () => c.abort();
   }, [alarm.id, alarm.sc.origin.lat, alarm.sc.origin.lng, alarm.sc.hazard]);
 
