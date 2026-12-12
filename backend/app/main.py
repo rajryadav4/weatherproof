@@ -1,0 +1,52 @@
+"""Weatherproof API (FastAPI). Run from the repo root:
+
+    .venv/bin/uvicorn --app-dir backend app.main:app --reload
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from dotenv import load_dotenv
+
+from . import alerts_store, config, outlook_store, privacy
+from .routers import alerts, briefing, hazard, hazard_zones, outlook, safe_places, simulate
+
+load_dotenv(config.REPO / ".env")  # TAVILY_API_KEY, ANTHROPIC_API_KEY and settings, if a .env exists
+privacy.install()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Load the alerts and outlook snapshots; start their refreshers unless WEATHERPROOF_OFFLINE is set.
+    refresher = alerts_store.start()
+    outlook_refresher = outlook_store.start()
+    try:
+        yield
+    finally:
+        await outlook_store.stop(outlook_refresher)
+        await alerts_store.stop(refresher)
+
+
+app = FastAPI(
+    title="Weatherproof API",
+    version="0.1.0",
+    description="A live Claude + Tavily briefing, official alerts, hazard outlook, safe places, hazard zones and a disaster simulator for Seattle.",
+    lifespan=lifespan,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.cors_origins(),
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+for module in (alerts, briefing, hazard, hazard_zones, outlook, safe_places, simulate):
+    app.include_router(module.router, prefix="/api")
+
+
+@app.get("/api/health", tags=["meta"])
+def health() -> dict:
+    return {"status": "ok", "backendData": config.backend_data().exists()}

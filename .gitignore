@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets
+.env
+
+# Data: the small backend files are committed so the hosted API works out of the box;
+# rebuild them with backend/scripts. Anything else under data/ stays local.
+data/*
+!data/backend/
+*.duckdb
+
+# Trained models are rebuilt with backend/ml/hazard/train_hazard_model.py
+backend/ml/**/output/*.joblib
+simulator_terrain_*.json
+
+# Frontend
+node_modules/
+dist/
+frontend/.env.local
+
+# Editors, OS
+.vscode/
+.idea/
+.DS_Store

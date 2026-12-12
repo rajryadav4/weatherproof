@@ -1,0 +1,13 @@
+.briefing .brief-status { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px;
+  background: var(--surface-2, rgba(127,127,127,.08)); border-left: 4px solid #2e9d6a; }
+.briefing .brief-status.is-stay_alert { border-left-color: #d99a1e; }
+.briefing .brief-status.is-act_now { border-left-color: #d64545; }
+.briefing .brief-status p { margin: 2px 0 0; }
+.briefing .brief-card h3 { margin: 0 0 6px; font-size: 1rem; }
+.briefing .brief-card p { margin: 0 0 6px; line-height: 1.45; }
+.briefing .brief-actions { margin: 4px 0 8px; padding-left: 18px; }
+.briefing .brief-sources { display: flex; flex-wrap: wrap; gap: 6px; }
+.briefing .src-chip { font-size: .75rem; padding: 3px 8px; border-radius: 999px; text-decoration: none;
+  background: rgba(127,127,127,.12); color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.briefing .src-chip.kind-web { background: rgba(60,120,220,.14); }
+.briefing .brief-links { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }

@@ -1,0 +1,68 @@
+"""Live briefing: citation checker, source numbering and the endpoint (Claude and Tavily are faked)."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from app import briefing
+from app.main import app
+
+
+def _briefing(ids):
+    return briefing.Briefing(status="stay_alert", headline="Wind advisory tonight.", sections=[
+        briefing.Section(topic="storms_heat", summary="Wind advisory until 6 am.", actions=["Secure loose items"],
+                         source_ids=ids),
+        briefing.Section(topic="outages", summary="No current reports found.", actions=[], source_ids=[]),
+    ])
+
+
+SOURCES = [{"id": 1, "kind": "official_alert", "title": "NWS: Wind Advisory", "url": "https://nws.example", "text": ""},
+           {"id": 2, "kind": "web", "title": "News", "url": "https://news.example", "text": ""}]
+
+
+def test_checker_drops_unknown_and_duplicate_ids():
+    out = briefing.check_citations(_briefing([1, 1, 2, 9]), SOURCES)
+    assert [s["id"] for s in out["sections"][0]["sources"]] == [1, 2]
+    assert out["droppedCitations"] == 2
+    assert out["sections"][0]["label"] == "Storms and heat"
+
+
+def test_sources_are_numbered_in_order():
+    official = {"alerts": [{"sender": "NWS Seattle", "source": "nws", "event": "Wind Advisory", "url": "u",
+                            "headline": "h", "description": "d", "instruction": None, "effective": None}],
+                "incidents": [{"type": "Fire", "distanceKm": 1.2, "time": None}]}
+    web = [{"topic": "outages", "title": "Outage", "url": "https://x", "content": "c", "published": None}]
+    sources = briefing.number_sources(official, {"outlook": []}, web)
+    assert [s["id"] for s in sources] == [1, 2, 3]
+    assert [s["kind"] for s in sources] == ["official_alert", "official_911", "web"]
+
+
+def test_tavily_key_from_cli_config(tmp_path, monkeypatch):
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    monkeypatch.setattr(briefing.Path, "home", lambda: tmp_path)
+    (tmp_path / ".tavily").mkdir()
+    (tmp_path / ".tavily" / "config.json").write_text('{"auth": {"apiKey": "tvly-abc"}}')
+    assert briefing.tavily_key() == "tvly-abc"
+
+
+def test_endpoint_offline_is_503():
+    briefing._cache.clear()
+    r = TestClient(app).post("/api/briefing", json={"lat": 47.61, "lng": -122.33})
+    assert r.status_code == 503
+
+
+def test_endpoint_with_fakes(monkeypatch):
+    briefing._cache.clear()
+    monkeypatch.setattr(briefing.config, "offline", lambda: False)
+
+    async def fake_search():
+        return [{"topic": "storms_heat", "title": "News", "url": "https://news.example", "content": "c",
+                 "published": None}], None
+
+    monkeypatch.setattr(briefing, "web_search", fake_search)
+    monkeypatch.setattr(briefing, "ask_claude", lambda sources, lat, lng: _briefing([len(sources), 99]))
+    client = TestClient(app)
+    first = client.post("/api/briefing", json={"lat": 47.61, "lng": -122.33}).json()
+    assert first["status"] == "stay_alert" and first["droppedCitations"] == 1 and first["webSearch"]
+    assert first["sections"][0]["sources"][0]["url"] == "https://news.example"
+    assert client.post("/api/briefing", json={"lat": 47.612, "lng": -122.331}).json()["cached"] is True

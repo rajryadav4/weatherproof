@@ -1,0 +1,223 @@
+// Weatherproof: a live briefing (Claude + Tavily), official alerts, the hazard outlook, safe places and map-first survival mode.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from './api';
+import { AppContext, requestGps, type AppServices, type ToastOpts, type UserLocation } from './context';
+import AlertsView from './components/alerts/AlertsView';
+import BriefingView from './components/briefing/BriefingView';
+import HelpSheet from './components/easy/HelpSheet';
+import MapTools from './components/MapTools';
+import NavDock from './components/NavDock';
+import { Boot, PickBanner, Toast, type ToastState } from './components/Overlays';
+import Panel from './components/Panel';
+import PlacesView from './components/places/PlacesView';
+import { ServerBanner } from './components/ServerBanner';
+import SurvivalView from './components/survival/SurvivalView';
+import TopBar from './components/TopBar';
+import { useActiveAlerts, useAlertsStatus, useHazards, useNearestPlaces, useOutlook, useSafeAreas } from './hooks/safety';
+import { useMapBoot } from './hooks/useMapBoot';
+import { useOverlays } from './hooks/useOverlays';
+import { useSurvival } from './hooks/useSurvival';
+import { isDarkHour, seattleClock } from './lib/clock';
+import { DangerAlerts } from './lib/danger';
+import { DEMO_START, type LatLng } from './lib/geo';
+import { closeLayer, openLayer, useLayer } from './lib/layerStore';
+import { SATELLITE_AVAILABLE } from './lib/map/style';
+import { HOME, NAV_START, navStep, type NavState, type View } from './lib/nav';
+import { loadPlaces, loadPrefs, loadUi, savePlaces, savePrefs, saveUi, type Prefs, type SavedPlace, type UiPrefs } from './lib/storage';
+
+const VIEWS: View[] = ['briefing', 'alerts', 'places'];
+const viewFromHash = (): View => {
+  const v = location.hash.replace(/^#\/?/, '') as View;
+  return VIEWS.includes(v) ? v : HOME;
+};
+
+export default function App() {
+  const mapEl = useRef<HTMLDivElement>(null);
+  const { booted, error, retry } = useMapBoot(mapEl);
+  const ctrl = booted?.ctrl ?? null;
+
+  useEffect(() => {
+    const c = new AbortController();
+    api.health(c.signal).catch(() => undefined);
+    return () => c.abort();
+  }, []);
+
+  // ---- personal data (this browser only) ----
+  const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
+  const [places, setPlacesState] = useState<SavedPlace[]>(loadPlaces);
+  const setPrefs = useCallback((p: Prefs) => { setPrefsState(p); savePrefs(p); }, []);
+  const setPlaces = useCallback((l: SavedPlace[]) => { setPlacesState(l); savePlaces(l); }, []);
+  const [ui, setUi] = useState<UiPrefs>(loadUi);
+  const setEasy = useCallback((on: boolean) => setUi((u) => { const next = { ...u, easy: on }; saveUi(next); return next; }), []);
+
+  // ---- toast, pick mode, 3D ----
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const showToast = useCallback((message: string, opts: ToastOpts = {}) => setToast({ id: Date.now(), message, duration: opts.duration ?? 5000, ...opts }), []);
+  const closeToast = useCallback(() => setToast(null), []);
+  const [pickLabel, setPickLabel] = useState<string | null>(null);
+  const [threeD, setThreeDState] = useState(true);
+  const setThreeD = useCallback((on: boolean) => { setThreeDState(on); ctrl?.set3D(on); }, [ctrl]);
+  const setSatellite = useCallback((on: boolean) => {
+    if (!SATELLITE_AVAILABLE) return;
+    setUi((u) => { const next = { ...u, satellite: on }; saveUi(next); return next; });
+    if (on && !threeD) setThreeD(true);
+  }, [threeD, setThreeD]);
+  useEffect(() => { ctrl?.setSatellite(ui.satellite && SATELLITE_AVAILABLE); }, [ctrl, ui.satellite]);
+  const startPick = useCallback((label: string, cb: (p: LatLng) => void) => {
+    if (!ctrl) return;
+    setPickLabel(label);
+    ctrl.pick((p) => { setPickLabel(null); cb(p); });
+  }, [ctrl]);
+  const cancelPick = () => { ctrl?.pick(null); setPickLabel(null); };
+
+  // ---- location ----
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  useEffect(() => { ctrl?.setMe(userLocation); }, [ctrl, userLocation]);
+  const locate = useCallback(async () => {
+    const l = await requestGps();
+    setUserLocation(l);
+    return l;
+  }, []);
+  useEffect(() => {
+    if (!ctrl) return;
+    ctrl.onContext = (p) => {
+      setUserLocation({ ...p, source: 'map' });
+      showToast('Location set here. The briefing, alerts and safe places use this point.');
+    };
+    ctrl.onSatelliteFailed = () => {
+      setUi((u) => ({ ...u, satellite: false }));
+      showToast('Satellite pictures are not available right now. Showing the normal 3D map.', { duration: 7000 });
+    };
+    ctrl.intro(true);
+  }, [ctrl, showToast]);
+
+  // Survival mode's guidance needs a danger notifier; nothing else in this app raises one.
+  const danger = useMemo(() => new DangerAlerts(() => undefined), []);
+
+  // ---- views ----
+  const [view, setViewState] = useState<View>(viewFromHash);
+  const viewRef = useRef(view);
+  const navRef = useRef<NavState>(NAV_START);
+  const setView = useCallback((to: View) => {
+    const { op, st } = navStep(viewRef.current, to, navRef.current);
+    navRef.current = st;
+    if (op === 'none') return;
+    closeLayer();
+    viewRef.current = to;
+    setViewState(to);
+    const hash = `#/${to}`;
+    if (op === 'back') history.back();
+    else if (location.hash !== hash) { if (op === 'push') location.hash = hash; else history.replaceState(history.state, '', hash); }
+  }, []);
+  useEffect(() => {
+    const on = () => { const v = viewFromHash(); viewRef.current = v; setViewState(v); closeLayer(); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const layer = useLayer();
+  const helpOpen = layer === 'help';
+  const closeHelp = useCallback(() => closeLayer('help'), []);
+  const go = useCallback((v: View) => { closeLayer(); setView(v); }, [setView]);
+
+  // ---- alerts, outlook and safe places ----
+  const hazards = useHazards();
+  const alertsState = useActiveAlerts(userLocation);
+  const { status, error: statusError } = useAlertsStatus(view === 'alerts');
+  const survival = useSurvival(alertsState.data, hazards);
+  const outlook = useOutlook(view === 'alerts' ? userLocation : null);
+  const [placesHazard, setPlacesHazard] = useState<string | null>(null);
+  const shownPlacesHazard = placesHazard ?? survival.topHazard ?? 'other';
+  const nearest = useNearestPlaces(view === 'places' && !survival.on ? userLocation : null, shownPlacesHazard, 5);
+  const safeAreas = useSafeAreas(view === 'places' && !survival.on ? userLocation : null, shownPlacesHazard);
+  const [showPlaces, setShowPlaces] = useState(true);
+  const [showAreas, setShowAreas] = useState(true);
+  const [hazardLayer, setHazardLayer] = useState<string | null>(null);
+  const overlays = useOverlays(ctrl, {
+    placesMinZoom: view === 'places' || survival.on ? 11.5 : 14.5,
+    showPlaces, showAreas: showAreas || survival.on, hazardLayer,
+    alertsKey: survival.alerts.map((a) => String(a.id)).join(','),
+  });
+
+  // Announce new alerts to screen readers.
+  const seen = useRef(new Set<string | number>());
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    const fresh = survival.alerts.filter((a) => !seen.current.has(a.id));
+    survival.alerts.forEach((a) => seen.current.add(a.id));
+    if (fresh.length) setAnnouncement(`New alert${fresh.length > 1 ? 's' : ''}: ${fresh.map((a) => `${a.demo ? 'Demo. ' : ''}${a.event}. ${a.headline ?? ''}`).join(' ')}`);
+  }, [survival.alerts]);
+
+  useEffect(() => { if (ctrl && !survival.on) ctrl.setDark(isDarkHour(seattleClock().hour)); }, [ctrl, view, survival.on]);
+
+  // "Go there" from Safe places: survival guidance walks you to a suitable safe place for that hazard.
+  const routeTo = () => survival.start(shownPlacesHazard);
+
+  const onDemo = (h: string) => {
+    if (!userLocation) {
+      setUserLocation({ lat: DEMO_START.lat, lng: DEMO_START.lng, source: 'demo' });
+      showToast('DEMO: using Pike Place Market as your location. Set your own with My location or a tap on the map.', { duration: 7000 });
+    }
+    survival.demo(h);
+  };
+
+  const onLocateBtn = () => {
+    locate().then((l) => ctrl?.flyTo(l.lat, l.lng, 15))
+      .catch((e: Error) => showToast(e.message, { actionLabel: 'Pick on map', onAction: () => startPick('Tap the map where you are', (p) => setUserLocation({ ...p, source: 'map' })) }));
+  };
+
+  const services: AppServices | null = booted && ctrl ? {
+    ctrl, meta: null, landmarks: booted.landmarks, hazards, toast: showToast,
+    location: userLocation, setLocation: setUserLocation, locate, startPick, threeD, setThreeD,
+    satellite: ui.satellite, setSatellite, easy: ui.easy, setEasy,
+    prefs, setPrefs, places, setPlaces, trips: [], addTrip: () => undefined,
+  } : null;
+
+  const dockHidden = survival.on;
+  useEffect(() => {
+    document.body.dataset.view = view;
+    document.body.classList.toggle('no-dock', dockHidden);
+    return () => { delete document.body.dataset.view; document.body.classList.remove('no-dock'); };
+  }, [view, dockHidden]);
+
+  return (
+    <>
+      <div ref={mapEl} className="map" role="region" aria-label="Map of Seattle. Long-press or right-click to set your location." />
+      <div className="map-vignette" aria-hidden="true" />
+      <div className="sr-only" aria-live="assertive" aria-atomic="true">{announcement}</div>
+      {!services && <Boot error={error} onRetry={retry} />}
+      {services && (
+        <AppContext.Provider value={services}>
+          <div className={`app${survival.on ? ' in-survival' : ''}`}>
+            {survival.on ? (
+              <SurvivalView hazard={survival.hazard} hazardLabel={survival.label} alert={survival.alert}
+                otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} />
+            ) : (
+              <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
+                {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} />}
+                {view === 'alerts' && (
+                  <AlertsView alerts={survival.alerts} state={alertsState}
+                    status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}
+                    demoActive={survival.demoActive} onSurvival={survival.start} onDemo={onDemo} onClearDemo={survival.clearDemo}
+                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} />
+                )}
+                {view === 'places' && (
+                  <PlacesView hazard={shownPlacesHazard} onHazard={setPlacesHazard} nearest={nearest} areas={safeAreas}
+                    onRoute={routeTo} placesNote={overlays.placesNote} attribution={nearest.attribution ?? overlays.placesAttribution} />
+                )}
+              </Panel>
+            )}
+            <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on} />
+            <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
+              threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
+            <NavDock view={view} onView={go} onHome={() => go(HOME)} alertCount={survival.alerts.length} hidden={dockHidden} />
+            <PickBanner label={pickLabel} onCancel={cancelPick} />
+            <HelpSheet open={helpOpen} onClose={closeHelp} onSafePlace={() => setView('places')} />
+            <Toast toast={toast} onClose={closeToast} />
+          </div>
+        </AppContext.Provider>
+      )}
+      <ServerBanner />
+    </>
+  );
+}

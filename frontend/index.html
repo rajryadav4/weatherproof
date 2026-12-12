@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Weatherproof · Live city briefing for storms, smoke, outages and closures</title>
+    <meta name="description" content="Weatherproof: a live, cited briefing on storms, heat, wildfire smoke, outages and road closures, plus official alerts and safe places." />
+    <meta name="theme-color" content="#fbf7ef" />
+    <!-- A faster first map: open the connections to the map server and the API while the app's code downloads. -->
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+    <link rel="preconnect" href="http://localhost:8000" crossorigin />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Installable: Add to Home Screen opens Weatherproof full screen, with its own icon (iPhone, iPad, Android). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Weatherproof" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

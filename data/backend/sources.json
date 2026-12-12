@@ -1,0 +1,202 @@
+{
+  "sources": [
+    {
+      "key": "osm-parking",
+      "name": "OpenStreetMap parking lots (Overpass API)",
+      "category": "parking",
+      "url": "https://www.openstreetmap.org",
+      "license": "Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright",
+      "attribution": "© OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+      "status": "ok",
+      "count": 3663,
+      "fetchedAt": "2026-11-29T01:25:32Z"
+    },
+    {
+      "key": "osm",
+      "name": "OpenStreetMap safe places (Overpass API)",
+      "category": "places",
+      "url": "https://www.openstreetmap.org",
+      "license": "Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright",
+      "attribution": "© OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+      "status": "ok",
+      "count": 237,
+      "fetchedAt": "2026-11-29T01:25:32Z"
+    },
+    {
+      "key": "seattle-community-centers",
+      "name": "Seattle Parks community centers",
+      "category": "places",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/ArcGIS/rest/services/Community_Centers/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 25,
+      "fetchedAt": "2026-11-29T01:25:33Z"
+    },
+    {
+      "key": "seattle-emergency-hubs",
+      "name": "Seattle Community Emergency Hubs",
+      "category": "places",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/ArcGIS/rest/services/EmergencyHubs_view/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 137,
+      "fetchedAt": "2026-11-29T01:25:33Z"
+    },
+    {
+      "key": "seattle-fire-stations",
+      "name": "Seattle Fire Department stations",
+      "category": "places",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/ArcGIS/rest/services/Fire_Stations/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 36,
+      "fetchedAt": "2026-11-29T01:25:33Z"
+    },
+    {
+      "key": "seattle-hospitals",
+      "name": "Hospitals (City of Seattle GIS)",
+      "category": "places",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/ArcGIS/rest/services/Hospital/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 19,
+      "fetchedAt": "2026-11-29T01:25:33Z"
+    },
+    {
+      "key": "seattle-police-precincts",
+      "name": "Seattle Police Department precincts",
+      "category": "places",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/ArcGIS/rest/services/SPD_Precinct_Points/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 6,
+      "fetchedAt": "2026-11-29T01:25:33Z"
+    },
+    {
+      "key": "aws-terrain-tiles",
+      "name": "AWS Terrain Tiles (Mapzen terrarium elevation)",
+      "category": "terrain",
+      "url": "https://registry.opendata.aws/terrain-tiles/",
+      "license": "Open data on AWS (registry.opendata.aws/terrain-tiles); sources include USGS 3DEP (public domain), NASA SRTM, GMTED, NOAA ETOPO1 and NOAA coastal DEMs",
+      "attribution": "Terrain Tiles: Mapzen, USGS 3DEP, NASA SRTM, NOAA ETOPO1 and coastal DEMs, and others (https://github.com/tilezen/joerd/blob/master/docs/attribution.md)",
+      "status": "ok",
+      "count": 10800,
+      "fetchedAt": "2026-11-29T01:38:27Z"
+    },
+    {
+      "key": "seattle-city-limits",
+      "name": "Seattle city limits (City Council districts)",
+      "category": "terrain",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Seattle_City_Council_Districts/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 4320,
+      "fetchedAt": "2026-11-29T01:38:28Z"
+    },
+    {
+      "key": "fema-nfhl",
+      "name": "FEMA National Flood Hazard Layer, flood hazard zones",
+      "category": "zones",
+      "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
+      "license": "FEMA National Flood Hazard Layer, US federal government data (public domain)",
+      "attribution": "FEMA National Flood Hazard Layer",
+      "status": "ok",
+      "count": 824,
+      "fetchedAt": "2026-11-29T01:27:38Z"
+    },
+    {
+      "key": "seattle-eca-flood-prone",
+      "name": "Seattle ECA flood-prone areas",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/ECA_Flood_Prone_Areas/FeatureServer/0",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 658,
+      "fetchedAt": "2026-11-29T01:27:34Z"
+    },
+    {
+      "key": "seattle-eca-known-slides",
+      "name": "Seattle ECA known landslides",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Environmentally_Critical_Areas_Known_Slides/FeatureServer/1",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 624,
+      "fetchedAt": "2026-11-29T01:26:24Z"
+    },
+    {
+      "key": "seattle-eca-liquefaction",
+      "name": "Seattle ECA liquefaction-prone areas",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/ECA_Liquefaction_Prone_Areas/FeatureServer/5",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 311,
+      "fetchedAt": "2026-11-29T01:26:23Z"
+    },
+    {
+      "key": "seattle-eca-potential-slides",
+      "name": "Seattle ECA potential landslide areas",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Environmentally_Critical_Areas_Potential_Slide_Areas/FeatureServer/7",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 48,
+      "fetchedAt": "2026-11-29T01:26:24Z"
+    },
+    {
+      "key": "seattle-eca-steep-slopes",
+      "name": "Seattle ECA steep slopes (40 % or more)",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Environmentally_Critical_Areas_Steep_Slope/FeatureServer/9",
+      "license": "City of Seattle open GIS data, provided as is without warranty (City of Seattle Open Data Policy)",
+      "attribution": "City of Seattle Open Data",
+      "status": "ok",
+      "count": 343,
+      "fetchedAt": "2026-11-29T01:27:32Z"
+    },
+    {
+      "key": "seattle-tsunami-cascadia",
+      "name": "Cascadia L1 tsunami inundation (WA DNR)",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Cascadia_L1_Tsunami_Inundation/FeatureServer/5",
+      "license": "Washington Geological Survey (WA DNR) tsunami model, vectorised and published by the City of Seattle; public data, provided as is",
+      "attribution": "Washington Geological Survey (WA DNR), via City of Seattle Open Data",
+      "status": "ok",
+      "count": 3,
+      "fetchedAt": "2026-11-29T01:26:22Z"
+    },
+    {
+      "key": "seattle-tsunami-seattle-fault",
+      "name": "Seattle Fault tsunami model 2022 (WA DNR)",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Seattle_Fault_Tsunami_Model_2022/FeatureServer/1",
+      "license": "Washington Geological Survey (WA DNR) tsunami model, vectorised and published by the City of Seattle; public data, provided as is",
+      "attribution": "Washington Geological Survey (WA DNR), via City of Seattle Open Data",
+      "status": "ok",
+      "count": 3,
+      "fetchedAt": "2026-11-29T01:26:21Z"
+    },
+    {
+      "key": "usgs-volcano-zones",
+      "name": "USGS volcano hazard zones (Mount Rainier lahars and sediment)",
+      "category": "zones",
+      "url": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Volcanic_Hazards_from_USGS/FeatureServer/9",
+      "license": "USGS volcano hazard zones compiled by the Washington Geological Survey, published by the City of Seattle; US public domain / public data, provided as is",
+      "attribution": "USGS and Washington Geological Survey, via City of Seattle Open Data",
+      "status": "ok",
+      "count": 1,
+      "fetchedAt": "2026-11-29T01:27:39Z"
+    }
+  ]
+}

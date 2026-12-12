@@ -1,0 +1,84 @@
+# Weatherproof
+
+**Up-to-date, city-wide help for storms, heat, wildfire smoke, outages and road closures, with where to get help.**
+
+Weatherproof answers one question: *what is happening near me right now, and what should I do?*
+
+- **Now: a live briefing.** Tavily searches the web for power outages, road closures, storm and heat news,
+  wildfire smoke and open cooling or warming centers. Claude reads those results next to the official alerts and writes
+  a short briefing with five sections. Every point links to its source, and a citation checker drops any source Claude
+  did not actually receive.
+- **Official alerts.** National Weather Service, USGS earthquakes, FEMA IPAWS and Seattle Fire 911 dispatches,
+  refreshed in the background.
+- **Hazard outlook.** Free NASA EONET, GDACS, NOAA, NWS, USGS and Open-Meteo feeds for what may be coming in the next
+  72 hours, plus an exposure score for every Seattle block (tsunami, flood, earthquake, volcano).
+- **Safe places.** 349 emergency hubs, shelters, hospitals and high ground, matched to the hazard.
+- **Survival mode.** When a serious alert covers you, the app switches to a map-first screen that walks you to a
+  suitable safe place.
+- **Disaster simulator.** Drop an earthquake, flood, tsunami, wildfire or chemical leak on the map and watch the app
+  route people to safety (`/simulator.html`).
+
+Built for the Claude × Tavily Build Day (Seattle), **Ready for Anything** track.
+
+## How the briefing works
+
+```
+POST /api/briefing {lat, lng}
+  ├─ official alerts + Seattle Fire 911 near the point   (NWS, USGS, FEMA, Seattle Fire)
+  ├─ hazard outlook near the point                       (NASA, NOAA, GDACS, ...)
+  ├─ 5 Tavily searches in parallel                       (outages, road closures, storms/heat, smoke, help)
+  └─ Claude (claude-opus-5-5, structured output)  ->  {status, headline, sections[], sources[]}
+       └─ citation checker: keeps only source ids we supplied
+```
+
+Answers are cached for 10 minutes per area to save credits. Without a Tavily key the briefing still works from official
+data only, and says so.
+
+## Run it
+
+You need Python 3.12 and Node 20+.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+cp .env.example .env        # add ANTHROPIC_API_KEY and TAVILY_API_KEY
+.venv/bin/uvicorn --app-dir backend app.main:app --port 8000
+```
+
+In another terminal:
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+Open http://localhost:5173. Long-press or right-click the map to set your location. API docs are at
+http://localhost:8000/docs.
+
+### Data
+
+The backend reads hazard zones, safe places and the exposure grid from `data/backend/` (not committed). Build them with:
+
+```bash
+.venv/bin/python backend/scripts/build_safe_places.py
+.venv/bin/python backend/scripts/build_hazard_zones.py
+.venv/bin/python backend/scripts/build_outlook_grid.py
+```
+
+The optional alert-text classifier is trained with `backend/ml/hazard/train_hazard_model.py`.
+
+## Tests
+
+```bash
+cd backend && ../.venv/bin/python -m pytest -q     # 290 tests, no network
+cd frontend && npm test
+```
+
+## Limits
+
+Weatherproof is a decision aid. It does not replace 911 or official emergency alerts. The briefing is an AI summary of
+official feeds and news; web results can be late or wrong, so every point shows where it came from.
+
+## Credits
+
+Built on the alerts, hazard and safe-places work from our earlier CrimeRadar team project. Map data © OpenStreetMap
+contributors; alerts and forecasts from NWS, USGS, FEMA, NOAA, NASA and the City of Seattle.
