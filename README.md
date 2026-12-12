@@ -48,8 +48,12 @@ And everywhere:
   or a fire or hazmat 911 call is near you, the app notifies you and shows "Happening near you" with a 10-second
   countdown, then opens the simulator with that event (`simulator.html#h=...&live=1`): the real epicenter or call
   location and size, you as the starting point, the danger zone and your safest way out. "Not now" stops it; auto-start
-  can be turned off on the Tavily tab, where "Test an event near me" runs a pretend earthquake through the same path
-  (marked TEST). The backend attaches the scenario hint (`app/simulation/from_event.py`); your location never leaves
+  can be turned off under Alerts → Notifications, where "Test an event near me" runs a pretend earthquake through the
+  same path (marked TEST). `POST /api/stream/test-earthquake` pushes the same TEST quake to every open app from this
+  machine (or anywhere with `LIVE_TEST_EVENTS=1`).
+- **Where the Tavily features live.** **Now** shows the live Tavily updates (live feed, what changed by Monitor, official
+  pages kept current by Crawl) under the briefing. **Ask Tavily** holds every question to the web in one conversation:
+  Ask, Check a rumor, Who runs it? (Entity), Lists and Deep research. **Alerts** holds notifications. The backend attaches the scenario hint (`app/simulation/from_event.py`); your location never leaves
   the browser.
 
 ---

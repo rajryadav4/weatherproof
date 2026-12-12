@@ -2,7 +2,7 @@
 // Home is Now: the live briefing. The other screens work like tabs: from Home, a screen adds one entry (Back returns to
 // Home); from screen to screen, the entry is replaced. Pure functions, so they can be tested (tests/nav.test.ts).
 
-export type View = 'briefing' | 'ask' | 'alerts' | 'places' | 'plan' | 'sim' | 'tavily';
+export type View = 'briefing' | 'ask' | 'alerts' | 'places' | 'plan' | 'sim';
 export type HistoryOp = 'none' | 'push' | 'replace' | 'back';
 
 /** The screen the app opens on, and the one Back returns to. */

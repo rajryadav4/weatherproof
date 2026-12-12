@@ -1,5 +1,5 @@
 // Alerts: official alerts for your location with
-// freshness, live fire and rescue dispatches, the hazard outlook, the hazard map layer, and survival mode (turn on,
+// freshness, live fire and rescue dispatches, notifications (and their test), the hazard outlook, the hazard map layer, and survival mode (turn on,
 // or a DEMO that simulates an alert).
 
 import { useState } from 'react';
@@ -13,8 +13,7 @@ import More from '../More';
 import { Icon } from '../ui';
 import AlertCard, { sourceFreshness } from './AlertCard';
 import OutlookCard from './OutlookCard';
-import WebWatch from './WebWatch';
-import type { MonitorState } from '../../api';
+import Notifications from './Notifications';
 
 export type LayerState = 'idle' | 'loading' | 'ready' | 'unavailable';
 
@@ -32,7 +31,6 @@ interface Props {
   hazardLayer: string | null;
   onHazardLayer: (h: string | null) => void;
   layerState: LayerState;
-  monitor: MonitorState | null;
 }
 
 export default function AlertsView(props: Props) {
@@ -90,7 +88,7 @@ export default function AlertsView(props: Props) {
         </More>
       </div>
 
-      <WebWatch state={props.monitor} />
+      <Notifications />
 
       <OutlookCard state={props.outlook} hasLocation={location !== null} />
 

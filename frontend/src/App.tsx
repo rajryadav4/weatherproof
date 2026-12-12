@@ -19,7 +19,6 @@ import Panel from './components/Panel';
 import PlacesView from './components/places/PlacesView';
 import { ServerBanner } from './components/ServerBanner';
 import SurvivalView from './components/survival/SurvivalView';
-import TavilyView from './components/tavily/TavilyView';
 import TopBar from './components/TopBar';
 import { ALERTS_REFRESH, useActiveAlerts, useAlertsStatus, useHazards, useNearestPlaces, useOutlook, useSafeAreas } from './hooks/safety';
 import { useMapBoot } from './hooks/useMapBoot';
@@ -36,9 +35,12 @@ import { SATELLITE_AVAILABLE } from './lib/map/style';
 import { HOME, NAV_START, navStep, type NavState, type View } from './lib/nav';
 import { loadPlaces, loadPrefs, loadUi, savePlaces, savePrefs, saveUi, type Prefs, type SavedPlace, type UiPrefs } from './lib/storage';
 
-const VIEWS: View[] = ['briefing', 'ask', 'alerts', 'places', 'plan', 'sim', 'tavily'];
+const VIEWS: View[] = ['briefing', 'ask', 'alerts', 'places', 'plan', 'sim'];
+/** Old links: the Tavily screen became Ask Tavily (its live updates are on Now, notifications in Alerts). */
+const MOVED: Record<string, View> = { tavily: 'ask' };
 const viewFromHash = (): View => {
-  const v = location.hash.replace(/^#\/?/, '') as View;
+  const raw = location.hash.replace(/^#\/?/, '');
+  const v = (MOVED[raw] ?? raw) as View;
   return VIEWS.includes(v) ? v : HOME;
 };
 
@@ -211,7 +213,8 @@ export default function App() {
   const routeTo = navigateTo;
 
   // Calamity notifications: a system notification (when allowed) and a toast for each new alert covering you.
-  const webWatch = useMonitor((e) => showToast(`${e.monitorName}: ${e.title}`, { duration: 10000, actionLabel: 'View', onAction: () => go('alerts') }));
+  // Tavily Monitor finds something new on the web: a toast that opens Now, where the live Tavily updates are.
+  useMonitor((e) => showToast(`${e.monitorName}: ${e.title}`, { duration: 10000, actionLabel: 'View', onAction: () => go('briefing') }));
   useCalamityNotify(survival.alerts, (a) => showToast(`Alert near you: ${a.event}. ${a.headline ?? ''}`, { duration: 12000, actionLabel: 'View', onAction: () => go('alerts') }));
 
   const onDemo = (h: string) => {
@@ -258,8 +261,7 @@ export default function App() {
                 alert={null} otherAlerts={[]} danger={danger} onExit={() => setNavTarget(null)} />
             ) : (
               <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
-                {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} onTavily={() => go('tavily')} />}
-                {view === 'tavily' && <TavilyView />}
+                {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} onAsk={() => go('ask')} />}
                 {view === 'ask' && <AskView onNavigate={navigateTo} />}
                 {view === 'sim' && <SimView onNavigate={navigateTo} />}
                 {view === 'plan' && <PlanView onNavigate={navigateTo} />}
@@ -267,7 +269,7 @@ export default function App() {
                   <AlertsView alerts={survival.alerts} state={alertsState}
                     status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}
                     demoActive={survival.demoActive} onSurvival={survival.start} onDemo={onDemo} onClearDemo={survival.clearDemo}
-                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} monitor={webWatch} />
+                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} />
                 )}
                 {view === 'places' && (
                   <PlacesView hazard={shownPlacesHazard} onHazard={setPlacesHazard} nearest={nearest} areas={safeAreas}

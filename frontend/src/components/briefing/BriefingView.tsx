@@ -1,6 +1,7 @@
 // Now: a live briefing for where you are. The backend gathers official alerts and Tavily web search results on storms and
 // heat, wildfire and smoke, outages, road closures and where to get help; Claude writes it up, and every point links its source.
 // Three Tavily capabilities stack into it: Search (with Extract), Monitor (what changed) and List (open help centers).
+// Below it, Tavily live updates: the live feed, what changed (Monitor) and official pages kept current (Crawl).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, type Briefing, type NewsPin } from '../../api';
@@ -11,7 +12,8 @@ import { relativeTime } from '../../lib/format';
 import { affectsBriefing, describe } from '../../lib/live';
 import { useLive } from '../../lib/liveStore';
 import LocationBar from '../LocationBar';
-import { CapTag } from '../tavily/TavilyView';
+import { CapTag } from '../tavily/parts';
+import TavilyLive from './TavilyLive';
 import { Icon } from '../ui';
 
 const STATUS: Record<Briefing['status'], { label: string; icon: string }> = {
@@ -22,7 +24,7 @@ const STATUS: Record<Briefing['status'], { label: string; icon: string }> = {
 
 const SOURCE_LABEL: Record<string, string> = { web: 'Web', official_web: 'Official site', changed: 'Changed', help_center: 'Help center' };
 
-export default function BriefingView({ onAlerts, onPlaces, onTavily }: { onAlerts: () => void; onPlaces: () => void; onTavily: () => void }) {
+export default function BriefingView({ onAlerts, onPlaces, onAsk }: { onAlerts: () => void; onPlaces: () => void; onAsk: () => void }) {
   const { location, ctrl: map } = useApp();
   const lang = useLang();
   const here = location ?? { lat: DEMO_START.lat, lng: DEMO_START.lng };
@@ -88,10 +90,10 @@ export default function BriefingView({ onAlerts, onPlaces, onTavily }: { onAlert
           </div>
         )}
         {data?.stack && (
-          <button type="button" className="brief-stack" onClick={onTavily} title="How Tavily feeds this briefing">
+          <a className="brief-stack" href="#tavily-live" title="How Tavily feeds this briefing: live updates below">
             {data.stack.map((s) => <span key={s.capability} title={s.detail}><CapTag cap={s.capability} used={s.used} /></span>)}
             <small>→ Claude</small>
-          </button>
+          </a>
         )}
       </div>
 
@@ -141,12 +143,14 @@ export default function BriefingView({ onAlerts, onPlaces, onTavily }: { onAlert
         <p className="hint">Claude reads Tavily news results and places each report on the map. News is not an official alert.</p>
       </div>
 
+      <div id="tavily-live"><TavilyLive onAlerts={onAlerts} /></div>
+
       {data && (
         <div className="section brief-foot">
           <div className="brief-links">
             <button className="btn btn-secondary btn-sm" type="button" onClick={onAlerts}><Icon name="bell" className="icon-sm" />Official alerts</button>
             <button className="btn btn-secondary btn-sm" type="button" onClick={onPlaces}><Icon name="shield" className="icon-sm" />Safe places</button>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={onTavily}><Icon name="search" className="icon-sm" />What changed, lists, research</button>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={onAsk}><Icon name="message" className="icon-sm" />Ask Tavily: rumors, lists, research</button>
           </div>
           {data.note && <p className="hint">{data.note}</p>}
           <p className="hint">

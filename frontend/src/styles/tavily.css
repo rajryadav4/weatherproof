@@ -1,4 +1,4 @@
-/* The Tavily screen and the capability tags (components/tavily/TavilyView.tsx, briefing). */
+/* Tavily features and the capability tags (components/tavily/parts.tsx; Now: briefing/TavilyLive.tsx; Ask Tavily; Alerts: Notifications). */
 
 .cap-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: .72rem;
   font-weight: 700; letter-spacing: .01em; white-space: nowrap; color: var(--cap, var(--brand)); border: 1px solid currentColor;
@@ -116,3 +116,21 @@
 .event-alarm-actions .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 @keyframes alarm-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(214,69,69,.5); } 50% { box-shadow: 0 0 0 10px rgba(214,69,69,0); } }
 @media (prefers-reduced-motion: reduce) { .event-alarm-icon { animation: none; } }
+
+/* Ask Tavily: the kinds of answer, and Tavily tool answers inside the conversation */
+.ask-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.ask-modes .tv-chip.is-on { color: var(--cap, var(--brand)); border-color: currentColor;
+  background: color-mix(in srgb, var(--cap, var(--brand)) 12%, transparent); }
+.ask-head .cap-tag { vertical-align: middle; margin-right: 2px; }
+.chat-msg.chat-tool { max-width: 100%; width: 100%; }
+.chat-msg .research-tag .cap-tag { font-size: .68rem; }
+.chat-msg .tv-rumor { margin-top: 4px; }
+.chat-msg .tv-entity, .chat-msg .tv-list { margin-top: 4px; }
+.chat-chips .quick-btn .icon-sm { margin-right: 4px; vertical-align: -2px; }
+
+/* Now: Tavily live updates */
+.tv-live-group > .section-title { margin-bottom: 0; }
+
+/* Alerts: notifications */
+.notify-tools { display: grid; gap: 8px; justify-items: start; }
+.notify-tools .ok-note, .notify-tools .form-error { margin: 0; }

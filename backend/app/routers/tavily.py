@@ -94,7 +94,7 @@ def live_help_centers(response: Response) -> dict:
     response.headers["Cache-Control"] = "no-store"
     built = lists.cached("help-centers")
     if not built:
-        return {"rows": [], "asOf": None, "note": "Not built yet: open the Tavily tab and build the help-centers list."}
+        return {"rows": [], "asOf": None, "note": "Not built yet: in Ask Tavily, choose Lists, then Open help centers and shelters."}
     return {"rows": [r for r in built["rows"] if "lat" in r], "unmapped": sum(1 for r in built["rows"] if "lat" not in r),
             "asOf": built["asOf"], "inclusion": built["inclusion"], "note": None}
 
@@ -201,7 +201,7 @@ async def poll_research(request_id: str, response: Response) -> dict:
     response.headers["Cache-Control"] = "no-store"
     try:
         result = await research.get(request_id)
-        # Both clients read this: `content`/`requestId` (Tavily tab), `report`/`id` (Ask's Deep dive).
+        # Both clients read this: `content`/`requestId` (topic research), `report`/`id` (Ask's Deep dive).
         return {"id": request_id, "report": result.get("content"), "error": result.get("error"), **result}
     except Exception as exc:  # noqa: BLE001
         raise _tavily_errors(exc) from exc

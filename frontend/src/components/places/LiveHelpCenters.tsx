@@ -8,7 +8,7 @@ import { formatDistance, relativeTime } from '../../lib/format';
 import { useLive } from '../../lib/liveStore';
 import { distM, type LatLng } from '../../lib/geo';
 import More from '../More';
-import { CapTag } from '../tavily/TavilyView';
+import { CapTag } from '../tavily/parts';
 import { Icon } from '../ui';
 
 interface Props { onRoute: (to: LatLng & { name: string; detail: string }) => void }
@@ -47,7 +47,7 @@ export default function LiveHelpCenters({ onRoute }: Props) {
         ))}
       </ul>
       <More label={`From official pages, as of ${data.asOf ? relativeTime(data.asOf.replace(' ', 'T')) : 'unknown'}`}>
-        <p className="hint">{data.inclusion} Each place links to the page it came from in the Tavily tab. Call ahead: hours can change.</p>
+        <p className="hint">{data.inclusion} Each place links to the page it came from (Ask Tavily, Lists). Call ahead: hours can change.</p>
         {!!data.unmapped && <p className="hint">{data.unmapped} more place(s) had no address to map.</p>}
       </More>
     </div>
