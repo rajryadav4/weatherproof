@@ -139,4 +139,14 @@
 .chat-msg.chat-refusal { border-color: var(--brand-line); background: var(--brand-weak); max-width: 100%; }
 .chat-msg.chat-refusal p .icon-sm { color: var(--brand); vertical-align: -2px; }
 .chat-msg.chat-refusal .chat-chips { flex-wrap: wrap; }
+/* Bubbles wrap inside the panel. A grid track sized to its content grew to the widest unbroken line (a long
+   source title, a nowrap chip), pushing bubbles past the panel's right edge; minmax(0, 1fr) caps it. */
+.ask, .ask .chat, .ask .chat-msg { min-width: 0; }
+.ask .chat, .ask .chat-msg { grid-template-columns: minmax(0, 1fr); }
+.ask .chat-msg { max-width: min(92%, 100%); overflow-wrap: anywhere; }
+.ask .chat-msg.chat-tool, .ask .chat-msg.chat-research, .ask .chat-msg.chat-refusal, .ask .chat-msg.chat-error { max-width: 100%; }
+.ask .chat-msg > * { min-width: 0; max-width: 100%; }
+.ask .ask-sources { min-width: 0; }
+.ask .ask-sources a { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask .chat-msg .btn { max-width: 100%; white-space: normal; text-align: left; height: auto; min-height: 32px; }
 .ask-helps { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
