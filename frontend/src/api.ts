@@ -517,10 +517,15 @@ export interface HouseholdPlan {
   home: { lat: number; lng: number; elevationM: number | null; zones: { hazard: string; kind: string; level: string; name: string; source: string }[]; exposure: { hazard: string; label: string; score: number; level: string }[] };
 }
 
+export interface WebFind { id: string; kind: 'help' | 'closure' | 'outage' | 'smoke' | 'storm' | 'flood' | 'fire' | 'other'; title: string; detail: string; lat: number; lng: number; url: string | null; from: string }
+
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 
 export const api = {
   briefing: (lat: number, lng: number, lang: string, signal?: AbortSignal) => post<Briefing>('/api/briefing', { ...pt({ lat, lng }, 3), lang }, signal),
+  webFinds: (lang: string, signal?: AbortSignal) => get<{ items: WebFind[]; building: string[] }>(`/api/web-finds?lang=${lang}`, signal),
+  routeAvoid: (from: { lat: number; lng: number }, to: { lat: number; lng: number }, avoid: { lat: number; lng: number; radiusM?: number }[], mode = 'walk') =>
+    post<{ coords: [number, number][]; duration: number; distance: number; steps: { instruction: string; distanceM: number; lat?: number; lng?: number }[] }>('/api/route/avoid', { from, to, avoid, mode }),
   newsPins: (lang: string, signal?: AbortSignal) => get<NewsPins>(`/api/news-pins?lang=${lang}`, signal),
   helpCenters: (lang: string, signal?: AbortSignal) => get<HelpCenters>(`/api/help-centers?lang=${lang}`, signal),
   plan: (body: HouseholdBody) => post<HouseholdPlan>('/api/plan', body),

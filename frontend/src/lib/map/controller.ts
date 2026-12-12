@@ -142,6 +142,7 @@ export class MapController {
   private areaMarkers: Marker[] = [];
   private parkMarkers: Marker[] = [];
   private liveMarkers: Marker[] = [];
+  private webMarkers: Marker[] = [];
   private named: Record<string, Marker | null> = {};
   private riskMode: 'flat' | '3d' | 'none' = 'none';
   private riskFaint = false;
@@ -587,6 +588,27 @@ export class MapController {
       el.setAttribute('role', 'button');
       el.setAttribute('aria-label', `${it.title}. ${it.lines.join('. ')}`);
       el.addEventListener('click', (ev) => { ev.stopPropagation(); this.popupAt(it.lat, it.lng, tipNode(it.title, it.lines)); });
+      return new maplibregl.Marker({ element: el }).setLngLat([it.lng, it.lat]).addTo(this.map);
+    });
+  }
+
+  /** Web finds (Tavily help centers, closures, outages, storm reports): their own layer, so screens can keep theirs. */
+  setWebFinds(items: (LiveMarker & { url?: string | null })[]) {
+    for (const m of this.webMarkers) m.remove();
+    this.webMarkers = items.map((it) => {
+      const el = markerEl(`live-pin web-find kind-${it.kind}`, it.title);
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `${it.title}. ${it.lines.join('. ')}`);
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const node = tipNode(it.title, it.lines);
+        if (it.url) {
+          const a = document.createElement('a');
+          a.href = it.url; a.target = '_blank'; a.rel = 'noreferrer'; a.className = 'tip-sub'; a.textContent = 'Source ↗';
+          node.append(a);
+        }
+        this.popupAt(it.lat, it.lng, node);
+      });
       return new maplibregl.Marker({ element: el }).setLngLat([it.lng, it.lat]).addTo(this.map);
     });
   }

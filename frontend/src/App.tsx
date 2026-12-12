@@ -10,6 +10,8 @@ import PlanView from './components/plan/PlanView';
 import type { Target } from './components/survival/SurvivalSheet';
 import { useCalamityNotify } from './hooks/useCalamityNotify';
 import { useMonitor } from './hooks/useMonitor';
+import { useWebFinds } from './hooks/useWebFinds';
+import { distM } from './lib/geo';
 import BriefingView from './components/briefing/BriefingView';
 import HelpSheet from './components/easy/HelpSheet';
 import MapTools from './components/MapTools';
@@ -179,6 +181,13 @@ export default function App() {
   const safeAreas = useSafeAreas(view === 'places' && !survival.on ? userLocation : null, shownPlacesHazard);
   const [showPlaces, setShowPlaces] = useState(true);
   const [showAreas, setShowAreas] = useState(true);
+  // Live web finds: Tavily help centers, closures, outages and storm reports on the map (a Layers switch).
+  const webFinds = useWebFinds();
+  const [showWebFinds, setShowWebFindsState] = useState(() => { try { return localStorage.getItem('weatherproof.webfinds') !== '0'; } catch { return true; } });
+  const setShowWebFinds = useCallback((on: boolean) => {
+    setShowWebFindsState(on);
+    try { localStorage.setItem('weatherproof.webfinds', on ? '1' : '0'); } catch { /* private mode */ }
+  }, []);
   const [showUnsafe, setShowUnsafeState] = useState(() => { try { return localStorage.getItem('weatherproof.unsafe') === '1'; } catch { return false; } });
   const setShowUnsafe = useCallback((on: boolean) => {
     setShowUnsafeState(on);
@@ -217,6 +226,38 @@ export default function App() {
       distanceM: dist, reason: to.reason, kind: to.safeKind });
   }, [userLocation, showToast]);
   const routeTo = navigateTo;
+
+  useEffect(() => {
+    if (!ctrl) return;
+    ctrl.setWebFinds(showWebFinds ? webFinds.map((w) => ({ id: w.id, lat: w.lat, lng: w.lng, kind: w.kind === 'fire' ? 'fire' : w.kind,
+      title: w.title, lines: [w.detail, `From ${w.from}`].filter(Boolean), url: w.url })) : []);
+  }, [ctrl, webFinds, showWebFinds]);
+
+  // React to what the web found near you: a closure ahead, or an outage with the nearest place to get help.
+  const suggested = useRef(new Set<string>());
+  useEffect(() => {
+    if (!userLocation || !webFinds.length) return;
+    const help = webFinds.filter((w) => w.kind === 'help').sort((a, b) => distM(userLocation, a) - distM(userLocation, b))[0];
+    for (const w of webFinds) {
+      if (suggested.current.has(w.id)) continue;
+      const d = distM(userLocation, w);
+      if (w.kind === 'closure' && d < 1500) {
+        suggested.current.add(w.id);
+        showToast(`Road closure near you: ${w.title}. Directions will offer a detour around it.`, { duration: 10000, actionLabel: 'Show', onAction: () => ctrl?.flyTo(w.lat, w.lng, 16) });
+        break;
+      }
+      if ((w.kind === 'outage' || w.kind === 'storm' || w.kind === 'smoke') && d < 2500) {
+        suggested.current.add(w.id);
+        const what = w.kind === 'outage' ? 'Power outage' : w.kind === 'smoke' ? 'Smoke' : 'Storm damage';
+        showToast(help ? `${what} reported near you. Nearest help center: ${help.title}.` : `${what} reported near you: ${w.title}.`, {
+          duration: 12000, actionLabel: help ? 'Navigate' : 'Show',
+          onAction: () => (help ? navigateTo({ name: help.title, lat: help.lat, lng: help.lng, reason: 'Help center found on the web' }) : ctrl?.flyTo(w.lat, w.lng, 15)),
+        });
+        break;
+      }
+    }
+  }, [userLocation, webFinds, ctrl, showToast, navigateTo]);
+  const closures = useMemo(() => webFinds.filter((w) => w.kind === 'closure').map((w) => ({ lat: w.lat, lng: w.lng, title: w.title })), [webFinds]);
 
   // Calamity notifications: a system notification (when allowed) and a toast for each new alert covering you.
   // Tavily Monitor finds something new on the web: a toast that opens Now, where the live Tavily updates are.
@@ -261,9 +302,9 @@ export default function App() {
           <div className={`app${survival.on ? ' in-survival' : ''}`}>
             {survival.on ? (
               <SurvivalView hazard={survival.hazard} hazardLabel={survival.label} alert={survival.alert}
-                otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} />
+                otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} closures={closures} />
             ) : navTarget ? (
-              <SurvivalView key={navTarget.id} mode="navigate" preset={navTarget} hazard="other" hazardLabel={`To ${navTarget.name}`}
+              <SurvivalView key={navTarget.id} mode="navigate" preset={navTarget} closures={closures} hazard="other" hazardLabel={`To ${navTarget.name}`}
                 alert={null} otherAlerts={[]} danger={danger} onExit={() => setNavTarget(null)} />
             ) : (
               <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
@@ -284,7 +325,7 @@ export default function App() {
               </Panel>
             )}
             <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on || navTarget !== null} />
-            <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showUnsafe={showUnsafe} onShowUnsafe={setShowUnsafe} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
+            <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showUnsafe={showUnsafe} onShowUnsafe={setShowUnsafe} showWebFinds={showWebFinds} onShowWebFinds={setShowWebFinds} webFindCount={webFinds.length} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
               threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
             <NavDock view={view} onView={go} onHome={() => go(HOME)} alertCount={survival.alerts.length} hidden={dockHidden} />
             <PickBanner label={pickLabel} onCancel={cancelPick} />

@@ -13,6 +13,9 @@ interface Props {
   onShowAreas: (on: boolean) => void;
   showUnsafe: boolean;
   onShowUnsafe: (on: boolean) => void;
+  showWebFinds: boolean;
+  onShowWebFinds: (on: boolean) => void;
+  webFindCount: number;
   showPlaces: boolean;
   onShowPlaces: (on: boolean) => void;
   threeD: boolean;
@@ -21,7 +24,7 @@ interface Props {
 }
 
 
-export default function MapTools({ showAreas, onShowAreas, showUnsafe, onShowUnsafe, showPlaces, onShowPlaces, threeD, onThreeD, onLocate }: Props) {
+export default function MapTools({ showAreas, onShowAreas, showUnsafe, onShowUnsafe, showWebFinds, onShowWebFinds, webFindCount, showPlaces, onShowPlaces, threeD, onThreeD, onLocate }: Props) {
   const { ctrl, satellite, setSatellite } = useApp();
   const open = useLayer() === 'layers';
   const box = useRef<HTMLDivElement>(null);
@@ -84,6 +87,10 @@ export default function MapTools({ showAreas, onShowAreas, showUnsafe, onShowUns
             </div>
             <div className="pop-sep" />
             <p className="pop-title">On the map</p>
+            <label className="pop-row">
+              <span>Live web finds{webFindCount ? ` (${webFindCount})` : ''}<small>Help centers, road closures, outages and storm reports Tavily found</small></span>
+              <span className="toggle"><input type="checkbox" checked={showWebFinds} onChange={(e) => onShowWebFinds(e.target.checked)} /><span /></span>
+            </label>
             <label className="pop-row">
               <span>Unsafe areas<small>Official flood, tsunami, landslide, liquefaction and lahar zones</small></span>
               <span className="toggle"><input type="checkbox" checked={showUnsafe} onChange={(e) => onShowUnsafe(e.target.checked)} /><span /></span>

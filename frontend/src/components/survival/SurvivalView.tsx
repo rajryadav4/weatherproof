@@ -4,13 +4,13 @@
 // navigating); "Simulate" plays the walk for demos. Instructions sit in a collapsible sheet / side panel.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Alert } from '../../api';
+import { api, errorMessage, type Alert } from '../../api';
 import { useApp } from '../../context';
 import { useNearestPlaces, useSafeAreas } from '../../hooks/safety';
 import { useTripRunner, type TripPlan } from '../../hooks/useTripRunner';
 import type { DangerAlerts } from '../../lib/danger';
 import { isAbort } from '../../lib/format';
-import { bearing, circleRing, cumulative, pointAt, type LatLng, type Pt } from '../../lib/geo';
+import { bearing, circleRing, cumulative, distM, pointAt, type LatLng, type Pt } from '../../lib/geo';
 import { fetchWalkRoute, type RawRoute } from '../../lib/osrm';
 import { loadContacts } from '../../lib/storage';
 import { hush, say } from '../../lib/voice';
@@ -30,11 +30,13 @@ interface Props {
   mode?: 'survival' | 'navigate';
   /** Navigate mode: the place to walk to. */
   preset?: Target | null;
+  /** Road closures found on the web: a route that passes one offers a detour. */
+  closures?: { lat: number; lng: number; title: string }[];
 }
 
 let planSeq = 0;
 
-export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null }: Props) {
+export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null, closures = [] }: Props) {
   const { ctrl, location } = useApp();
   const nearest = useNearestPlaces(location, hazard, 4);
   const safeAreas = useSafeAreas(location, hazard);
@@ -86,6 +88,33 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
   }, [key]);
 
   const ready = route?.key === key ? route.data : null;
+
+  // Road closures on the route: warn, and offer a route around them (Valhalla with the closures excluded).
+  const [detour, setDetour] = useState<{ state: 'idle' | 'busy' | 'done' | 'none'; msg?: string }>({ state: 'idle' });
+  useEffect(() => { setDetour({ state: 'idle' }); }, [key]);
+  const blocked = useMemo(() => {
+    if (!ready || !closures.length) return [];
+    return closures.filter((c) => ready.coords.some(([la, ln], i) => i % 2 === 0 && distM({ lat: la, lng: ln }, c) < 80));
+  }, [ready, closures]);
+  const detourAround = async () => {
+    if (!ready || !start || !target || !blocked.length) return;
+    setDetour({ state: 'busy' });
+    try {
+      const r = await api.routeAvoid(start, target, blocked.map((b) => ({ lat: b.lat, lng: b.lng, radiusM: 120 })));
+      const coords = r.coords as Pt[];
+      let at = 0;
+      const steps = r.steps.map((st, i) => {
+        const loc: Pt = st.lat != null && st.lng != null ? [st.lat, st.lng] : coords[Math.min(coords.length - 1, Math.round((i / Math.max(1, r.steps.length)) * coords.length))];
+        const out = { instruction: st.instruction, distanceM: st.distanceM, at, type: i === 0 ? 'depart' : i === r.steps.length - 1 ? 'arrive' : 'turn', location: loc };
+        at += st.distanceM;
+        return out;
+      });
+      setRoute({ key: key!, data: { coords, duration: r.duration, distance: r.distance, steps }, error: null });
+      setDetour({ state: 'done', msg: `Detour found: ${formatDistance(r.distance)}, avoiding ${blocked.map((b) => b.title).join(', ')}.` });
+    } catch (e) {
+      setDetour({ state: 'none', msg: errorMessage(e, 'detour') });
+    }
+  };
 
   // Map: night palette for contrast, no crime layers, the danger area, safer areas and the bold route.
   useEffect(() => {
@@ -190,6 +219,8 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
         route={ready} routeError={route?.key === key ? route.error : null} routeLoading={Boolean(key) && !ready && !(route?.key === key && route.error)}
         nav={nav} progress={progress} advice={safeAreas.data?.advice ?? null}
         onChoose={choose} onNavigate={begin} onStop={stop} onReroute={reroute} onExit={onExit}
+        closureNote={blocked.length && detour.state !== 'done' ? `Road closure on this route: ${blocked.map((b) => b.title).join(', ')}.` : detour.msg ?? null}
+        onDetour={blocked.length && detour.state !== 'done' ? detourAround : null} detourBusy={detour.state === 'busy'}
         mode={mode} voice={voice} onVoice={() => { if (voice) hush(); setVoice(!voice); }} share={share}
       />
     </>

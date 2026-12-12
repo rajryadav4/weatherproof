@@ -67,18 +67,16 @@ export default function BriefingView({ onAlerts, onPlaces, onAsk }: { onAlerts: 
   }, [map, pins]);
 
   const status = data ? STATUS[data.status] : null;
+  const firstLine = (t: string) => (t.split(/(?<=[.!?])\s/)[0] ?? t).slice(0, 110);
+  const quiet = (t: string, n: number) => n === 0 || /^(no\b|nothing|none)/i.test(t.trim());
   return (
-    <section aria-label="Live briefing" className="briefing">
+    <section aria-label="Live briefing" className="briefing simple">
       <div className="section"><LocationBar compact /></div>
-      {!location && <p className="hint section">Showing downtown Seattle. Set your location for a briefing where you are.</p>}
 
       <div className="section">
-        <div className="section-title"><span>Right now</span>
-          <button className="link" type="button" onClick={load} disabled={loading}>{loading ? 'Checking…' : 'Refresh'}</button>
-        </div>
         {loading && !data && (
           <>
-            <p className="hint">Searching the web with Tavily and reading official alerts. Claude is writing your briefing…</p>
+            <p className="hint">Checking official alerts and the web for you…</p>
             <div className="skeleton" aria-hidden="true" />
           </>
         )}
@@ -87,78 +85,106 @@ export default function BriefingView({ onAlerts, onPlaces, onAsk }: { onAlerts: 
           <div className={`brief-status is-${data.status}`} role="status">
             <Icon name={status.icon} />
             <div><b>{status.label}</b><p>{data.headline}</p></div>
+            <button className="link" type="button" onClick={load} disabled={loading} style={{ marginLeft: 'auto' }}>{loading ? 'Checking…' : 'Refresh'}</button>
           </div>
         )}
-        {data?.stack && (
-          <a className="brief-stack" href="#tavily-live" title="How Tavily feeds this briefing: live updates below">
-            {data.stack.map((s) => <span key={s.capability} title={s.detail}><CapTag cap={s.capability} used={s.used} /></span>)}
-            <small>→ Claude</small>
-          </a>
-        )}
+        {!location && <p className="hint" style={{ marginBottom: 0 }}>Showing downtown Seattle. Set your location for a briefing where you are.</p>}
       </div>
 
       {data && newer.length > 0 && (
         <div className="section brief-newer" role="status">
           <span className="live-dot" aria-hidden="true" />
-          <span><b>{newer.length} live update{newer.length > 1 ? 's' : ''} since this briefing.</b> {describe(newer[0])}</span>
+          <span><b>{newer.length} new update{newer.length > 1 ? 's' : ''}.</b> {describe(newer[0])}</span>
           <button className="btn btn-secondary btn-sm" type="button" onClick={load} disabled={loading}>{loading ? 'Updating…' : 'Update'}</button>
         </div>
       )}
 
-      {data?.sections.map((s) => (
-        <article key={s.topic} className="section brief-card">
-          <h3>{s.label}</h3>
-          <p>{s.summary}</p>
-          {s.actions.length > 0 && <ul className="brief-actions">{s.actions.map((a) => <li key={a}>{a}</li>)}</ul>}
-          {s.sources.length > 0 && (
-            <p className="brief-sources">
-              {s.sources.map((src) => (
-                src.url
-                  ? <a key={src.id} href={src.url} target="_blank" rel="noreferrer" className={`src-chip kind-${src.kind}`}>{SOURCE_LABEL[src.kind] ?? 'Official'}: {src.title}</a>
-                  : <span key={src.id} className={`src-chip kind-${src.kind}`}>Official: {src.title}</span>
-              ))}
-            </p>
-          )}
-        </article>
-      ))}
+      <div className="section fold-list">
+        {data?.sections.map((s) => {
+          const calm = quiet(s.summary, s.sources.length);
+          return (
+            <details key={s.topic} className={`fold-card${calm ? ' is-calm' : ' is-note'}`}>
+              <summary>
+                <span className="fold-dot" aria-hidden="true" />
+                <span className="fold-text"><b>{s.label}</b><small>{firstLine(s.summary)}</small></span>
+                <Icon name="chevron" className="icon-sm fold-chev" />
+              </summary>
+              <div className="fold-body">
+                <p>{s.summary}</p>
+                {s.actions.length > 0 && <ul className="brief-actions">{s.actions.map((x) => <li key={x}>{x}</li>)}</ul>}
+                {s.sources.length > 0 && (
+                  <p className="brief-sources">
+                    {s.sources.map((src) => (
+                      src.url
+                        ? <a key={src.id} href={src.url} target="_blank" rel="noreferrer" className={`src-chip kind-${src.kind}`}>{SOURCE_LABEL[src.kind] ?? (src.kind.startsWith('web') ? 'Web' : 'Official')}: {src.title}</a>
+                        : <span key={src.id} className={`src-chip kind-${src.kind}`}>Official: {src.title}</span>
+                    ))}
+                  </p>
+                )}
+              </div>
+            </details>
+          );
+        })}
 
-      <div className="section news-pins">
-        <div className="section-title"><span>On the map now</span>{pins && <small>{pins.length}</small>}</div>
-        {!pins && !pinsErr && <p className="hint">Reading today's news for outages, closures and storm damage…</p>}
-        {pinsErr && <p className="hint">{pinsErr}</p>}
-        {pins && pins.length === 0 && <p className="ok-note"><Icon name="shield" className="icon-sm" />No current outages or closures found in today's news.</p>}
-        {pins && pins.length > 0 && (
-          <ul className="pin-list">
-            {pins.map((p) => (
-              <li key={p.id}>
-                <button type="button" className="pin-item" onClick={() => map.flyTo(p.lat, p.lng, 15)}>
-                  <span className={`pin-dot kind-${p.kind}`} aria-hidden="true" />
-                  <span><b>{p.title}</b><small>{p.place} · {p.when}</small></span>
-                </button>
-                <a href={p.source.url} target="_blank" rel="noreferrer" className="pin-src">Source</a>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="hint">Claude reads Tavily news results and places each report on the map. News is not an official alert.</p>
+        <details className={`fold-card${pins && pins.length ? ' is-note' : ' is-calm'}`}>
+          <summary>
+            <span className="fold-dot" aria-hidden="true" />
+            <span className="fold-text"><b>On the map now</b>
+              <small>{!pins && !pinsErr ? 'Reading today\'s news…' : pinsErr ? 'Not available right now' : pins!.length ? `${pins!.length} report${pins!.length > 1 ? 's' : ''} pinned: ${pins!.slice(0, 2).map((x) => x.title).join(', ')}` : 'No outages or closures in today\'s news'}</small>
+            </span>
+            <Icon name="chevron" className="icon-sm fold-chev" />
+          </summary>
+          <div className="fold-body">
+            {pinsErr && <p className="hint">{pinsErr}</p>}
+            {pins && pins.length > 0 && (
+              <ul className="pin-list">
+                {pins.map((x) => (
+                  <li key={x.id}>
+                    <button type="button" className="pin-item" onClick={() => map.flyTo(x.lat, x.lng, 15)}>
+                      <span className={`pin-dot kind-${x.kind}`} aria-hidden="true" />
+                      <span><b>{x.title}</b><small>{x.place} · {x.when}</small></span>
+                    </button>
+                    <a href={x.source.url} target="_blank" rel="noreferrer" className="pin-src">Source</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="hint">Claude reads Tavily news results and places each report on the map. News is not an official alert.</p>
+          </div>
+        </details>
+
+        <details className="fold-card is-calm" id="tavily-live">
+          <summary>
+            <span className="fold-dot" aria-hidden="true" />
+            <span className="fold-text"><b>Live updates from the web</b><small>What changed on official pages and in the news</small></span>
+            <Icon name="chevron" className="icon-sm fold-chev" />
+          </summary>
+          <div className="fold-body"><TavilyLive onAlerts={onAlerts} /></div>
+        </details>
       </div>
 
-      <div id="tavily-live"><TavilyLive onAlerts={onAlerts} /></div>
+      <div className="section brief-links">
+        <button className="btn btn-secondary btn-sm" type="button" onClick={onAlerts}><Icon name="bell" className="icon-sm" />Alerts</button>
+        <button className="btn btn-secondary btn-sm" type="button" onClick={onPlaces}><Icon name="shield" className="icon-sm" />Safe places</button>
+        <button className="btn btn-secondary btn-sm" type="button" onClick={onAsk}><Icon name="message" className="icon-sm" />Ask</button>
+      </div>
 
       {data && (
-        <div className="section brief-foot">
-          <div className="brief-links">
-            <button className="btn btn-secondary btn-sm" type="button" onClick={onAlerts}><Icon name="bell" className="icon-sm" />Official alerts</button>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={onPlaces}><Icon name="shield" className="icon-sm" />Safe places</button>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={onAsk}><Icon name="message" className="icon-sm" />Ask Tavily: rumors, lists, research</button>
-          </div>
+        <details className="section about-brief">
+          <summary>About this briefing</summary>
+          {data.stack && (
+            <p className="brief-stack">
+              {data.stack.map((x) => <span key={x.capability} title={x.detail}><CapTag cap={x.capability} used={x.used} /></span>)}
+              <small>→ Claude</small>
+            </p>
+          )}
           {data.note && <p className="hint">{data.note}</p>}
           <p className="hint">
-            Written by Claude ({data.model}) from official feeds{data.webSearch ? ', Tavily Search and Extract' : ''}{data.stack?.find((s) => s.capability === 'monitor')?.used ? ', Tavily Monitor' : ''}{data.stack?.find((s) => s.capability === 'list')?.used ? ', Tavily List' : ''}, {relativeTime(data.generatedAt)}{data.cached ? ' (cached)' : ''}.
+            Written by Claude ({data.model}) from official feeds{data.webSearch ? ', Tavily Search and Extract' : ''}{data.stack?.find((x) => x.capability === 'monitor')?.used ? ', Tavily Monitor' : ''}{data.stack?.find((x) => x.capability === 'list')?.used ? ', Tavily List' : ''}, {relativeTime(data.generatedAt)}{data.cached ? ' (cached)' : ''}.
             {data.droppedCitations > 0 && ` ${data.droppedCitations} unsupported citation${data.droppedCitations > 1 ? 's were' : ' was'} removed.`}
           </p>
           <p className="hint"><b>{data.disclaimer}</b></p>
-        </div>
+        </details>
       )}
     </section>
   );

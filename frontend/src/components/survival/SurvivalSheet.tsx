@@ -47,6 +47,10 @@ interface Props {
   onVoice: () => void;
   /** Ready-made SMS links for the safety list (empty when nobody is saved). */
   share: ShareInfo | null;
+  /** A road closure on the route (from the web), or the detour result. */
+  closureNote?: string | null;
+  onDetour?: (() => void) | null;
+  detourBusy?: boolean;
 }
 
 export interface ShareInfo { all: string; each: { name: string; href: string }[]; text: string }
@@ -147,6 +151,12 @@ export default function SurvivalSheet(p: Props) {
                 </div>
               </div>
               {p.routeLoading && <p className="sv-note" aria-live="polite">Finding the walking route…</p>}
+              {p.closureNote && (
+                <div className="sv-closure" role="status">
+                  <span><Icon name="alert" className="icon-sm" /> {p.closureNote}</span>
+                  {p.onDetour && <button className="sv-btn" type="button" onClick={p.onDetour} disabled={p.detourBusy}>{p.detourBusy ? 'Finding a detour…' : 'Detour around it'}</button>}
+                </div>
+              )}
               {p.routeError && <p className="sv-warn" role="alert">No walking route: {p.routeError}. Head toward the marked place on the map.</p>}
               {arrived ? (
                 <p className="sv-ok">Stay here and follow official instructions. Tell someone where you are.</p>
