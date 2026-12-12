@@ -13,6 +13,8 @@ import More from '../More';
 import { Icon } from '../ui';
 import AlertCard, { sourceFreshness } from './AlertCard';
 import OutlookCard from './OutlookCard';
+import WebWatch from './WebWatch';
+import type { MonitorState } from '../../api';
 
 export type LayerState = 'idle' | 'loading' | 'ready' | 'unavailable';
 
@@ -30,6 +32,7 @@ interface Props {
   hazardLayer: string | null;
   onHazardLayer: (h: string | null) => void;
   layerState: LayerState;
+  monitor: MonitorState | null;
 }
 
 export default function AlertsView(props: Props) {
@@ -87,6 +90,8 @@ export default function AlertsView(props: Props) {
         </More>
       </div>
 
+      <WebWatch state={props.monitor} />
+
       <OutlookCard state={props.outlook} hasLocation={location !== null} />
 
       {props.layerState !== 'unavailable' && (
@@ -129,7 +134,7 @@ export default function AlertsView(props: Props) {
           <p className="hint">It turns on by itself when an official alert means immediate danger here. The map then guides you to the nearest safe place.</p>
           <p className="hint">DEMO shows survival mode with a fake alert for the hazard above. It stays in this browser and is always marked DEMO.</p>
         </More>
-        <a className="btn btn-ghost btn-sm test-link" href={`${import.meta.env.BASE_URL}simulator.html`}><Icon name="test" className="icon-sm" />Try the disaster simulator</a>
+        <a className="btn btn-ghost btn-sm test-link" href="#/sim"><Icon name="test" className="icon-sm" />Try the disaster simulator</a>
       </div>
     </section>
   );

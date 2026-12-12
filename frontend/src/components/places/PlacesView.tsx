@@ -10,6 +10,8 @@ import type { LatLng } from '../../lib/geo';
 import LocationBar from '../LocationBar';
 import More from '../More';
 import LiveHelpCenters from './LiveHelpCenters';
+import SafetyList from './SafetyList';
+import HelpCenters from './HelpCenters';
 import OfflineKit from './OfflineKit';
 import { Icon } from '../ui';
 
@@ -45,6 +47,7 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
   return (
     <section aria-label="Safe places">
       <div className="section"><LocationBar compact /></div>
+      <HelpCenters onNavigate={(to) => onRoute({ lat: to.lat, lng: to.lng, name: to.name, detail: to.reason })} />
       <OfflineKit hazard={hazard} unreachable={!!nearest.error} />
       <div className="section">
         <div className="section-title"><span>Nearest safe places</span></div>
@@ -63,7 +66,7 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
             <li key={p.id}>
               <button className="safe-item" type="button" onClick={() => ctrl.flyTo(p.lat, p.lng, 16)}><PlaceSummary place={p} /></button>
               <button className="btn btn-secondary btn-sm" type="button" onClick={() => onRoute({ lat: p.lat, lng: p.lng, name: p.name || p.kindLabel, detail: `${p.kindLabel} · safe place`, safeKind: p.kind })}>
-                <Icon name="route" className="icon-sm" />Route
+                <Icon name="nav" className="icon-sm" />Navigate
               </button>
             </li>
           ))}
@@ -86,7 +89,7 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
                   <span className="place-sum"><span className="place-name"><Icon name="flag" className="icon-sm" /> Safer area · {formatDistance(x.distanceM)}</span>
                     <span className="place-extra">{x.reason}</span></span>
                 </button>
-                <button className="btn btn-secondary btn-sm" type="button" onClick={() => onRoute({ lat: x.lat, lng: x.lng, name: 'Safer area', detail: x.reason })}><Icon name="route" className="icon-sm" />Route</button>
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => onRoute({ lat: x.lat, lng: x.lng, name: 'Safer area', detail: x.reason })}><Icon name="nav" className="icon-sm" />Navigate</button>
               </li>
             ))}
           </ul>
@@ -103,6 +106,7 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
         {placesNote && <p className="hint">{placesNote}</p>}
         <p className="hint attribution">{attribution ?? '© OpenStreetMap contributors, ODbL 1.0; City of Seattle Open Data'}</p>
       </div>
+      <SafetyList />
     </section>
   );
 }

@@ -4,6 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { AppContext, requestGps, type AppServices, type ToastOpts, type UserLocation } from './context';
 import AlertsView from './components/alerts/AlertsView';
+import AskView from './components/ask/AskView';
+import SimView from './components/sim/SimView';
+import PlanView from './components/plan/PlanView';
+import type { Target } from './components/survival/SurvivalSheet';
+import { useCalamityNotify } from './hooks/useCalamityNotify';
+import { useMonitor } from './hooks/useMonitor';
 import BriefingView from './components/briefing/BriefingView';
 import HelpSheet from './components/easy/HelpSheet';
 import MapTools from './components/MapTools';
@@ -29,7 +35,7 @@ import { SATELLITE_AVAILABLE } from './lib/map/style';
 import { HOME, NAV_START, navStep, type NavState, type View } from './lib/nav';
 import { loadPlaces, loadPrefs, loadUi, savePlaces, savePrefs, saveUi, type Prefs, type SavedPlace, type UiPrefs } from './lib/storage';
 
-const VIEWS: View[] = ['briefing', 'alerts', 'places', 'tavily'];
+const VIEWS: View[] = ['briefing', 'ask', 'alerts', 'places', 'plan', 'sim', 'tavily'];
 const viewFromHash = (): View => {
   const v = location.hash.replace(/^#\/?/, '') as View;
   return VIEWS.includes(v) ? v : HOME;
@@ -168,8 +174,24 @@ export default function App() {
 
   useEffect(() => { if (ctrl && !survival.on) ctrl.setDark(isDarkHour(seattleClock().hour)); }, [ctrl, view, survival.on]);
 
-  // "Go there" from Safe places: survival guidance walks you to a suitable safe place for that hazard.
-  const routeTo = () => survival.start(shownPlacesHazard);
+  // Turn-by-turn walking directions to a chosen place (from Safe places, Ask or the simulator).
+  const [navTarget, setNavTarget] = useState<Target | null>(null);
+  const navigateTo = useCallback((to: { name: string; lat: number; lng: number; detail?: string; reason?: string; safeKind?: string }) => {
+    const here = userLocation ?? { lat: DEMO_START.lat, lng: DEMO_START.lng };
+    if (!userLocation) {
+      setUserLocation({ lat: DEMO_START.lat, lng: DEMO_START.lng, source: 'demo' });
+      showToast('No location set: starting from Pike Place Market. Tap My location for real directions.', { duration: 7000 });
+    }
+    const R = 6371000, toRad = Math.PI / 180;
+    const dist = Math.round(R * Math.hypot((to.lat - here.lat) * toRad, (to.lng - here.lng) * toRad * Math.cos(here.lat * toRad)));
+    setNavTarget({ id: `n${to.lat},${to.lng}`, lat: to.lat, lng: to.lng, name: to.name, detail: to.detail ?? to.reason ?? '',
+      distanceM: dist, reason: to.reason, kind: to.safeKind });
+  }, [userLocation, showToast]);
+  const routeTo = navigateTo;
+
+  // Calamity notifications: a system notification (when allowed) and a toast for each new alert covering you.
+  const webWatch = useMonitor((e) => showToast(`${e.monitorName}: ${e.title}`, { duration: 10000, actionLabel: 'View', onAction: () => go('alerts') }));
+  useCalamityNotify(survival.alerts, (a) => showToast(`Alert near you: ${a.event}. ${a.headline ?? ''}`, { duration: 12000, actionLabel: 'View', onAction: () => go('alerts') }));
 
   const onDemo = (h: string) => {
     if (!userLocation) {
@@ -191,7 +213,7 @@ export default function App() {
     prefs, setPrefs, places, setPlaces, trips: [], addTrip: () => undefined,
   } : null;
 
-  const dockHidden = survival.on;
+  const dockHidden = survival.on || navTarget !== null;
   useEffect(() => {
     document.body.dataset.view = view;
     document.body.classList.toggle('no-dock', dockHidden);
@@ -210,15 +232,21 @@ export default function App() {
             {survival.on ? (
               <SurvivalView hazard={survival.hazard} hazardLabel={survival.label} alert={survival.alert}
                 otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} />
+            ) : navTarget ? (
+              <SurvivalView key={navTarget.id} mode="navigate" preset={navTarget} hazard="other" hazardLabel={`To ${navTarget.name}`}
+                alert={null} otherAlerts={[]} danger={danger} onExit={() => setNavTarget(null)} />
             ) : (
               <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
                 {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} onTavily={() => go('tavily')} />}
                 {view === 'tavily' && <TavilyView />}
+                {view === 'ask' && <AskView onNavigate={navigateTo} />}
+                {view === 'sim' && <SimView onNavigate={navigateTo} />}
+                {view === 'plan' && <PlanView onNavigate={navigateTo} />}
                 {view === 'alerts' && (
                   <AlertsView alerts={survival.alerts} state={alertsState}
                     status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}
                     demoActive={survival.demoActive} onSurvival={survival.start} onDemo={onDemo} onClearDemo={survival.clearDemo}
-                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} />
+                    outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} monitor={webWatch} />
                 )}
                 {view === 'places' && (
                   <PlacesView hazard={shownPlacesHazard} onHazard={setPlacesHazard} nearest={nearest} areas={safeAreas}
@@ -226,7 +254,7 @@ export default function App() {
                 )}
               </Panel>
             )}
-            <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on} />
+            <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on || navTarget !== null} />
             <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
               threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
             <NavDock view={view} onView={go} onHome={() => go(HOME)} alertCount={survival.alerts.length} hidden={dockHidden} />

@@ -19,11 +19,11 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from fastapi import Query
 
-from .. import crawler, entity, factcheck, lists, llm, monitor, research, tavily_client
+from .. import crawler, entity, factcheck, lists, llm, monitor, research, tavily_client, tavily_extras
 from .alerts import Location, active_alerts
 
 router = APIRouter(tags=["tavily"])
@@ -56,7 +56,7 @@ CAPABILITIES = [
 
 
 def _tavily_errors(exc: Exception) -> HTTPException:
-    if isinstance(exc, tavily_client.TavilyOff):
+    if isinstance(exc, (tavily_client.TavilyOff, tavily_extras.TavilyUnavailable)):
         return HTTPException(status_code=503, detail=str(exc))
     if isinstance(exc, llm.LLMUnavailable):
         return HTTPException(status_code=503, detail=str(exc))
@@ -154,10 +154,20 @@ async def rumor_check(body: RumorQuery) -> dict:
         raise _tavily_errors(exc) from exc
 
 
-class ResearchQuery(Location):
-    topic: research.Topic
+class ResearchQuery(BaseModel):
+    """Either a preparedness topic at a point (topic + lat + lng) or a free-form question (Ask's Deep dive)."""
+    topic: research.Topic | None = None
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
     depth: Literal["mini", "pro"] = "mini"
     area: str = Field("", max_length=80, description="Neighborhood name, if known.")
+    question: str | None = Field(None, min_length=3, max_length=1500)
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> "ResearchQuery":
+        if self.question is None and (self.topic is None or self.lat is None or self.lng is None):
+            raise ValueError("Send either a question, or a topic with lat and lng.")
+        return self
 
 
 @router.get("/research/topics")
@@ -167,11 +177,21 @@ def research_topics() -> dict:
 
 @router.post("/research")
 async def start_research(body: ResearchQuery) -> dict:
+    if body.question is not None:
+        question = body.question.strip()
+        if "seattle" not in question.lower():
+            question += " Focus on Seattle, Washington."
+        try:
+            request_id = await tavily_extras.start_research(question)
+        except Exception as exc:  # noqa: BLE001
+            raise _tavily_errors(exc) from exc
+        return {"id": request_id, "requestId": request_id, "status": "pending"}
     official = active_alerts(Location(lat=body.lat, lng=body.lng), Response())
     known = [f"Active alert: {a['event']}. {a.get('headline') or ''}".strip()
              for a in official.get("alerts", [])[:5]]
     try:
-        return await research.start(body.topic, body.lat, body.lng, known, body.depth, body.area)
+        started = await research.start(body.topic, body.lat, body.lng, known, body.depth, body.area)
+        return {"id": started["requestId"], "status": "pending", **started}
     except Exception as exc:  # noqa: BLE001
         raise _tavily_errors(exc) from exc
 
@@ -180,6 +200,8 @@ async def start_research(body: ResearchQuery) -> dict:
 async def poll_research(request_id: str, response: Response) -> dict:
     response.headers["Cache-Control"] = "no-store"
     try:
-        return await research.get(request_id)
+        result = await research.get(request_id)
+        # Both clients read this: `content`/`requestId` (Tavily tab), `report`/`id` (Ask's Deep dive).
+        return {"id": request_id, "report": result.get("content"), "error": result.get("error"), **result}
     except Exception as exc:  # noqa: BLE001
         raise _tavily_errors(exc) from exc

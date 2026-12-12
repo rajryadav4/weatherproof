@@ -1,90 +1,111 @@
 # Weatherproof
 
-**Up-to-date, city-wide help for storms, heat, wildfire smoke, outages and road closures, with where to get help.**
+**Live, cited help for Seattle when the weather turns or disaster strikes: storms and heat, wildfire smoke, power
+outages, road closures, earthquakes and floods, and where to get help.**
 
-Weatherproof answers one question: *what is happening near me right now, and what should I do?*
+Built for the **Claude × Tavily Build Day (Seattle)**, track 3: **Ready for Anything**. Claude does the reasoning;
+Tavily brings the live web.
 
-- **Now: a live briefing.** Tavily searches the web for power outages, road closures, storm and heat news,
-  wildfire smoke and open cooling or warming centers. Claude reads those results next to the official alerts and writes
-  a short briefing with five sections. Every point links to its source, and a citation checker drops any source Claude
-  did not actually receive.
-- **Official alerts.** National Weather Service, USGS earthquakes, FEMA IPAWS and Seattle Fire 911 dispatches,
-  refreshed in the background.
-- **Hazard outlook.** Free NASA EONET, GDACS, NOAA, NWS, USGS and Open-Meteo feeds for what may be coming in the next
-  72 hours, plus an exposure score for every Seattle block (tsunami, flood, earthquake, volcano).
-- **Safe places.** 349 emergency hubs, shelters, hospitals and high ground, matched to the hazard.
-- **Survival mode.** When a serious alert covers you, the app switches to a map-first screen that walks you to a
-  suitable safe place.
-- **Disaster simulator.** Drop an earthquake, flood, tsunami, wildfire or chemical leak on the map and watch the app
-  route people to safety (`/simulator.html`).
+<p align="center">
+  <img src="docs/qr.png" alt="QR code to open Weatherproof" width="220" /><br/>
+  <b>Scan to open Weatherproof</b>
+</p>
 
-Built for the Claude × Tavily Build Day (Seattle), **Ready for Anything** track.
+| | |
+|---|---|
+| **App** | https://rajryadav4.github.io/weatherproof/ |
+| **API docs** | https://weatherproof-api.onrender.com/docs |
+| **Code** | https://github.com/rajryadav4/weatherproof |
 
-## The Tavily stack
+> The API runs on Render's free plan and sleeps when idle: the first visit after a quiet spell takes about a minute.
 
-Every web search and every read of a web page goes through Tavily (see `docs/tavily-audit.md` for what uses
-Tavily and what keeps its official API). The capabilities stack, and the crawler keeps the data current:
+---
 
-```
-  Crawl ───┬─▶ Monitor ─┐   official pages kept current on a schedule (new posts, changed status pages)
-           └─▶ List ────┤   open help centers ──▶ Safe places map, Entity profiles
-  Search ───────────────┼─▶  Live briefing (Claude Opus, every point cited)
-  Crawl (fresh pages) ──┘
-  Crawl + Search ───────────▶ Rumor check (verdict on a claim, evidence for and against)
-  Research                  a deep, cited preparedness report for your area
-```
+## What it does
 
-| Capability | What it does here | Code |
+| Tab | What you get |
+|---|---|
+| **Now** | A live briefing for where you are, in five sections (storms and heat, wildfire and smoke, outages, road closures, where to get help). Every point links its source. Below it, **On the map now**: outages, closures and storm damage from today's news, pinned on the map. |
+| **Ask** | Type or talk. Claude answers with live tools (official alerts, the hazard outlook, safe places, Tavily web search and page reading) and can hand you turn-by-turn directions to a safe place. **Deep dive** switches to a cited Tavily Research report. Answers can be read aloud. |
+| **Alerts** | Official alerts that cover your location (NWS, USGS, FEMA, Seattle Fire 911), the 72-hour hazard outlook, block-level exposure, and **Watching the web**: new outage, closure, smoke and warning reports found by Tavily Monitor. |
+| **Safe** | Nearest safe places for each hazard with **Navigate**, **Open help centers** (cooling and warming centers and shelters the web says are open now), and your **Safety list** of loved ones. |
+| **Plan** | A household emergency plan written by Claude for your family: children, older adults, mobility and medical needs, pets, your home. Meeting point from real safe places. Send it to your safety list. |
+| **Tavily** | Every Tavily capability in one place: the crawler's official sources and freshest pages, web monitors and what changed, current lists (help centers, road closures), entity profiles, rumor check and deep research reports by topic. |
+| **Sim** | A disaster simulator: drop an earthquake, tsunami, flood, wildfire, chemical leak or storm on the map and watch Weatherproof route you out of the danger zone. |
+
+And everywhere:
+
+- **Survival mode.** When a severe official alert covers you, the app switches to a map-first screen: what to do now, the
+  nearest suitable safe place, a walking route, spoken turn-by-turn directions, and **Tell my people**, a ready text to
+  everyone on your safety list with the alert and your location.
+- **Navigation.** Turn-by-turn walking directions to any safe place, help center or meeting point, with a big next-turn
+  card and voice ("In 140 m, turn right").
+- **Calamity notifications.** A phone or desktop notification when a new official alert covers your location or the web
+  monitors find something new (while the app is open, including in a background tab).
+- **Six languages.** Briefings, Ask, help centers, plans and voice in English, Español, 中文, Tiếng Việt, Soomaali and
+  Tagalog, Seattle's most-spoken languages.
+
+---
+
+## How Claude and Tavily work together
+
+**Claude:** `claude-opus-5-5` (Claude Opus 5.5) through the official Anthropic Python SDK, with server-side refusal
+fallback.
+
+| Feature | Claude | Tavily |
 |---|---|---|
-| **Crawl** | Keeps official pages current. Follows the City of Seattle alert blog, City Light, SDOT, WSDOT, the WA smoke blog and Public Health to their newest posts, re-reads status pages (City Light outages), and maps the Office of Emergency Management site. Incremental, batched Extract, per-source cadence and backoff, persisted. | `backend/app/crawler.py` |
-| **Search** | Real-time search and clean page text. 7 focused searches (advanced depth, 10 results, chunks, `max_age_hours=0`, official domains *preferred*, not forced), then **Extract** reads the top official page per topic (basic, retried with advanced). Results are scored, deduplicated and marked official; the briefing counts independent sites, not results. | `backend/app/web_search.py` |
-| **Monitor** | Watches sources and flags what changed: the crawler's new and changed official pages, plus search monitors on outage, closure, smoke/heat and shelter news (new URL = alert, `max_age_hours` = cadence). First run is the baseline; a 434 refusal keeps the snapshot. Changes feed the briefing. | `backend/app/monitor.py` |
-| **List** | A current, structured list: open cooling/warming centers and shelters, and current road closures. Fixed inclusion rule, columns and cap; crawled official pages first, then 5 search angles and the list pages read in full; Claude pulls rows that each cite a source; rows merged by identity and geocoded onto the Safe places map; rebuilt in the background; says how it stopped and what it likely missed. | `backend/app/lists.py` |
-| **Entity** | Profiles a person or organization. Identifies first (name + its own domain must agree, otherwise returns the candidates), then extracts the entity's own pages and fills each field with a source. Empty stays empty. | `backend/app/entity.py` |
-| **Rumor check** | Fact-checks something people are saying ("the West Seattle Bridge is closed"). Evidence: active official alerts for your point, crawled official pages that match the claim, two searches (news + web, official domains preferred, `max_age_hours=0`) and Extract on the top official result. Claude gives a verdict (true, false, misleading, outdated, unverified) and quotes the evidence for and against. In code: uncited evidence is dropped, and true or false needs an official source or two independent sites, otherwise the verdict becomes unverified. | `backend/app/factcheck.py` |
-| **Research** | Deep, cited research. Tavily `research()` (`mini`, or `pro` for multi-agent) with the place, official-sources-first direction and the alerts already active, so it builds on what we know. | `backend/app/research.py` |
+| Now briefing | Structured output: status, headline, five cited sections. A citation checker drops any source Claude was not given. | **Search** (focused topic searches, official domains preferred) + **Extract** (reads the top official page per topic), plus **Crawl** pages, **Monitor** changes and the **List** of help centers |
+| News-to-map pins | Structured output: each incident, its kind and the place it names. Places are geocoded with OpenStreetMap (Photon, then Nominatim). | **Search** (5 news angles) |
+| Ask | Tool runner: Claude decides which tools to call (alerts, outlook, safe places, web search, read page, navigate) | **Search** + **Extract** |
+| Deep dive | | **Research** (multi-step, cited report) |
+| Watching the web | | **Monitor**: search monitors (a new URL is a change, `max_age_hours` = cadence) and page monitors (a changed page quotes its new lines), plus the crawler's new official posts |
+| Official pages | | **Crawl** / **Map**: City alerts, City Light, SDOT, WSDOT, smoke and public health pages kept current, each on its own cadence |
+| Profiles, rumor check | Structured output with a source per field / per piece of evidence | **Entity** (identify first, then fill fields from the entity's own pages) and **Search** + **Extract** for rumor checks |
+| Open help centers | Structured output: one row per place (name, kind, address, hours, source) | **List** pattern: a fixed inclusion rule and columns, 6 search angles, rows merged by identity, a cap of 15 |
+| Household plan | Structured output, tailored to the household, using real nearby safe places | |
 
-Endpoints: `GET /api/tavily/status`, `GET /api/crawl`, `POST /api/crawl/run`, `GET /api/help-centers/live`, `GET /api/monitor`, `POST /api/monitor/run`, `GET /api/lists/{help-centers|road-closures}`,
-`POST /api/entity`, `POST /api/rumor-check`, `POST /api/research`, `GET /api/research/{id}`. In the app, the **Tavily** tab shows all of them, and
-the briefing shows which capabilities fed it. Check the Claude path with `backend/scripts/check_llm.py`.
+Tavily capabilities in use: **Search, Extract, Crawl, Map, Monitor, List, Entity and Research.** See `docs/tavily-audit.md` for where each is used and why.
 
-## Live updates (push)
+---
 
-Tavily and the official feeds only answer when asked, so the backend does the asking (alert feeds every 1 to 5 minutes, the
-Tavily crawler and monitors on their own schedules) and **pushes** what changed to every open app over Server-Sent
-Events: `GET /api/stream`.
+## Data
 
-| Event | From | When |
-|---|---|---|
-| `alert` | NWS, USGS, FEMA IPAWS (Washington only) | a new alert, or one that ended |
-| `incident` | Seattle Fire 911 | a new dispatch |
-| `page` | Tavily Crawl | a new official post or a changed status page |
-| `news` | Tavily Monitor | a new matching news or agency page |
-| `list` | Tavily List | the help-centers list was rebuilt |
+**Live official feeds** (refreshed in the background while the server is awake)
 
-The app filters by your location (coordinates never go into the stream URL). An alert covering you refreshes Alerts
-at once, shows a toast and, if you allow it, a system notification while the app is in the background. News and pages
-show in the Live feed on the Tavily tab, and the briefing offers an update when something new would change it.
-Reconnects resume with `Last-Event-ID`; `GET /api/stream/recent` lists the last events.
+| Source | Refresh |
+|---|---|
+| USGS earthquakes | every 1 min |
+| National Weather Service alerts | every 2 min |
+| Seattle Fire real-time 911 dispatches | every 5 min |
+| tsunami.gov | every 5 min |
+| NWS forecasts, USGS outlook | every 10-15 min |
+| NASA EONET, GDACS (UN / EC), NOAA SPC storms, NOAA rivers (NWPS) | every 30 min |
+| NOAA WPC excessive rainfall, Open-Meteo weather and air quality | hourly |
+| FEMA IPAWS alert archive | hourly (FEMA publishes it with a delay) |
 
-## How the briefing works
+**Maps and places:** 349 safe places (City of Seattle emergency hubs, police precincts, OpenStreetMap shelters, hospitals,
+community centers, high ground); 2,815 official hazard-zone polygons (FEMA flood zones, Seattle landslide and
+liquefaction areas, Washington DNR tsunami inundation, USGS Mount Rainier lahar); AWS terrain elevation; OpenStreetMap
+base map (OpenFreeMap); walking routes from OSRM and Valhalla (FOSSGIS).
 
-```
-POST /api/briefing {lat, lng}
-  ├─ official alerts + Seattle Fire 911 near the point   (NWS, USGS, FEMA, Seattle Fire)
-  ├─ hazard outlook near the point                       (NASA, NOAA, GDACS, ...)
-  ├─ Tavily Search: 7 searches in parallel              (outages, road closures, storms/heat, smoke, help)
-  │    └─ Tavily Extract: top official page per topic    (clean page text)
-  ├─ Tavily Monitor: changes on watched sources, last 24 h
-  ├─ Tavily List: open help centers (if built in the last hour)
-  └─ Claude Opus (claude-opus-5-5, structured output)  ->  {status, headline, sections[], sources[], stack[]}
-       └─ citation checker: keeps only source ids we supplied
-```
+**Web:** Tavily (news, city and county pages). **AI:** Claude Opus 5.5.
 
-Answers are cached for 10 minutes per area to save credits. Without a Tavily key the briefing still works from official
-data only, and says so.
+### How Weatherproof decides you are in the zone
 
-## Run it
+Weatherproof does not forecast disasters itself; it checks your location against official data.
+
+1. **Official alerts:** NWS and FEMA alerts carry a polygon or forecast-zone shape; the app tests whether your point is
+   inside it. Earthquakes use the USGS epicenter and a radius from the magnitude. Survival mode turns on only for an
+   alert that is Severe or Extreme, Immediate or Expected, and an actual (not test) message.
+2. **Outlook:** forecasts from NOAA, NWS, USGS, NASA and GDACS for the next 72 hours within 25 km of you.
+3. **Exposure:** every ~220 m block has a 0-100 score for tsunami, flood, earthquake and volcano from official hazard maps
+   and elevation. It says how exposed a place is, not that something is happening.
+4. **Simulator:** explainable rules of thumb (shaking radius from magnitude, flooding by elevation, plume by wind),
+   always labeled as a simulation.
+
+---
+
+## Run it locally
 
 You need Python 3.12 and Node 20+.
 
@@ -101,34 +122,56 @@ In another terminal:
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173. Long-press or right-click the map to set your location. API docs are at
-http://localhost:8000/docs.
+Open http://localhost:5173. Long-press or right-click the map to set your location.
 
-### Data
+## Deploy
 
-The backend reads hazard zones, safe places and the exposure grid from `data/backend/` (not committed). Build them with:
-
-```bash
-.venv/bin/python backend/scripts/build_safe_places.py
-.venv/bin/python backend/scripts/build_hazard_zones.py
-.venv/bin/python backend/scripts/build_outlook_grid.py
-```
-
-The optional alert-text classifier is trained with `backend/ml/hazard/train_hazard_model.py`.
+- **Backend:** Render blueprint in `render.yaml` (New → Blueprint). Add `ANTHROPIC_API_KEY` and `TAVILY_API_KEY` in Render.
+  Optional: `MONITOR_MINUTES` (default 30, `0` turns web monitoring off), `RESEARCH_MODEL` (`mini`, `pro` or `auto`).
+- **Frontend:** GitHub Pages workflow in `.github/workflows/pages.yml`. The repository variable `VITE_API_BASE` points it
+  at the API.
 
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q     # 290 tests, no network
+cd backend && ../.venv/bin/python -m pytest -q     # 300+ tests; Claude, Tavily and the network are faked
 cd frontend && npm test
 ```
 
-## Limits
+## API (main routes)
 
-Weatherproof is a decision aid. It does not replace 911 or official emergency alerts. The briefing is an AI summary of
-official feeds and news; web results can be late or wrong, so every point shows where it came from.
+| Route | What it returns |
+|---|---|
+| `POST /api/briefing` | The live, cited briefing (`lat`, `lng`, `lang`) |
+| `POST /api/assistant` | Ask Weatherproof (`message`, `history`, `lat`, `lng`, `lang`) |
+| `GET /api/news-pins` | News incidents as map pins with sources |
+| `GET /api/help-centers` | Open cooling and warming centers and shelters |
+| `POST /api/plan` | A household emergency plan |
+| `POST /api/research`, `GET /api/research/{id}` | Tavily Research reports: a free-form `question` (Ask's Deep dive) or a `topic` with `lat`, `lng` |
+| `GET /api/research/topics` | Preparedness research topics |
+| `GET /api/monitor`, `POST /api/monitor/run` | Web monitors and what changed |
+| `GET /api/tavily/status` | Which Tavily capabilities are on and how they feed each other |
+| `GET /api/crawl`, `POST /api/crawl/run` | Crawled official sources and their freshest pages |
+| `GET /api/lists/{help-centers\|road-closures}`, `GET /api/help-centers/live` | Current lists, and help centers with coordinates |
+| `POST /api/entity`, `POST /api/rumor-check` | Entity profiles and rumor checks |
+| `GET /api/stream` | Live updates (alerts, 911, crawl, monitor and list changes) over SSE |
+| `POST /api/alerts/active` | Official alerts covering a point |
+| `POST /api/outlook`, `GET /api/hazard-grid`, `POST /api/safe-areas` | Outlook, exposure and safer areas |
+| `POST /api/safe-places/nearest` | Nearest suitable safe places |
+| `POST /api/simulate` | Disaster simulation with a route to safety |
+
+Full interactive docs: https://weatherproof-api.onrender.com/docs
+
+## Privacy and limits
+
+- Your location, safety list and plan stay in your browser. The location is sent, rounded, only to this app's server to
+  answer your request. Texts to your safety list open in your own messaging app; you press Send.
+- Weatherproof is a decision aid. It does not replace 911 or official emergency alerts. News and web results can be late
+  or wrong, so every point shows where it came from.
+- Notifications work while the app is open. The free server sleeps when idle, which pauses background feeds and web
+  monitoring until the next visit.
 
 ## Credits
 
-Built on the alerts, hazard and safe-places work from our earlier CrimeRadar team project. Map data © OpenStreetMap
-contributors; alerts and forecasts from NWS, USGS, FEMA, NOAA, NASA and the City of Seattle.
+Map data © OpenStreetMap contributors; alerts and forecasts from NWS, USGS, FEMA, NOAA, NASA, GDACS and the City of Seattle; web search by Tavily;
+reasoning by Claude.

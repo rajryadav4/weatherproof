@@ -105,13 +105,6 @@ export function demoKey(path: string, init: RequestInit = {}): string | null {
     case '/api/routes': return 'routes';
     case '/api/routes/timeline': return 'timeline';
     case '/api/parking': return 'parking';
-    case '/api/assistant/status': return 'assistant_status';
-    case '/api/assistant': {
-      const m = String(body.message ?? '').toLowerCase();
-      if (/\b(where (should|can|do) i park|parking|park (near|by|around|close to))\b/.test(m)) return 'assistant_parking';
-      if (/^(how is|how's|what about|is [a-z])/.test(m) && !/\b(from|to)\b/.test(m)) return 'assistant_area';
-      return 'assistant_route';
-    }
     case '/api/alerts/active': return 'alerts_active';
     case '/api/alerts': return 'alerts_areas';
     case '/api/alerts/status': return 'alerts_status';
@@ -455,8 +448,12 @@ export interface MonitorInfo {
   id: string; name: string; kind: 'search' | 'extract'; topic: string; alertWhen: string; query: string | null; urls: string[];
   status: 'never_run' | 'baseline' | 'ok' | 'failed' | 'refused'; error: string | null; lastRun: string | null;
   changes: MonitorChange[]; watching: number; maxAgeHours: number | null;
+  key: string; baseline: number;
 }
-export interface MonitorStatus { cadenceMinutes: number; enabled: boolean; note: string | null; monitors: MonitorInfo[]; changes: MonitorChange[]; newChanges?: MonitorChange[] }
+export interface MonitorStatus {
+  cadenceMinutes: number; enabled: boolean; note: string | null; monitors: MonitorInfo[]; changes: MonitorChange[]; newChanges?: MonitorChange[];
+  maxAgeHours: number; events: MonitorEvent[];
+}
 
 export type ListSlug = 'help-centers' | 'road-closures';
 export interface ListRow { name: string; website: string; description: string; kind: string; address: string; hours: string; source: string; lat?: number; lng?: number }
@@ -490,16 +487,37 @@ export interface RumorCheck {
 }
 
 export type ResearchTopic = 'earthquake' | 'heat' | 'smoke' | 'outage' | 'flood' | 'winter_storm';
-export interface ResearchStart { requestId: string; topic: ResearchTopic; label: string; reused: boolean }
+export interface ResearchStart { id: string; requestId: string; topic: ResearchTopic; label: string; reused: boolean }
 export interface ResearchResult {
-  requestId: string; status: 'pending' | 'processing' | 'completed' | 'failed';
-  content?: string; sources?: { title: string; url: string }[]; responseTime?: number; error?: string;
+  id: string; requestId: string; status: 'pending' | 'processing' | 'completed' | 'failed';
+  content?: string; report: string | null; sources?: { title: string; url: string }[]; responseTime?: number; error?: string | null;
 }
+// ---- Ask Weatherproof (Claude with tools) ----
+export interface AskTurn { role: 'user' | 'assistant'; text: string }
+export interface AskBody { message: string; history: AskTurn[]; lat?: number; lng?: number; lang?: string }
+export interface NavigateAction { type: 'navigate'; name: string; lat: number; lng: number; reason: string }
+export interface AskReply { reply: string; actions: NavigateAction[]; sources: { title: string; url: string }[]; model: string }
+
+// ---- Tavily Research and Monitor ----
+export type ResearchState = ResearchResult;
+export interface MonitorEvent { id: string; monitor: string; monitorName: string; title: string; url: string; snippet: string; published: string | null; detectedAt: string }
+export type MonitorState = MonitorStatus;
+
+// ---- News pins, help centers, household plan ----
+export interface NewsPin { id: string; kind: 'outage' | 'closure' | 'smoke' | 'storm' | 'flood' | 'fire' | 'other'; title: string; place: string; detail: string; when: string; lat: number; lng: number; source: { title: string; url: string } }
+export interface NewsPins { pins: NewsPin[]; generatedAt: string; cached: boolean; sourceCount: number }
+export interface HelpCenter { name: string; kind: string; address: string; hours: string; website: string; description: string; sourceTitle: string; sourceUrl: string; lat: number | null; lng: number | null }
+export interface HelpCenters { centers: HelpCenter[]; generatedAt: string; cached: boolean; angles: number; sourceCount: number; cap: number; note: string }
+export interface HouseholdBody { adults: number; children: number; older_adults: number; mobility: string; medical: string; pets: string; home: string; car: boolean; notes: string; lat?: number; lng?: number; lang?: string; contacts: number }
+export interface HouseholdPlan { summary: string; meetingPoint: string; sections: { title: string; items: string[] }[]; places: { name: string; kindLabel: string; lat: number; lng: number; distanceM?: number; address: string | null }[]; generatedAt: string }
 
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 
 export const api = {
-  briefing: (lat: number, lng: number, signal?: AbortSignal) => post<Briefing>('/api/briefing', pt({ lat, lng }, 3), signal),
+  briefing: (lat: number, lng: number, lang: string, signal?: AbortSignal) => post<Briefing>('/api/briefing', { ...pt({ lat, lng }, 3), lang }, signal),
+  newsPins: (lang: string, signal?: AbortSignal) => get<NewsPins>(`/api/news-pins?lang=${lang}`, signal),
+  helpCenters: (lang: string, signal?: AbortSignal) => get<HelpCenters>(`/api/help-centers?lang=${lang}`, signal),
+  plan: (body: HouseholdBody) => post<HouseholdPlan>('/api/plan', body),
   tavilyStatus: (signal?: AbortSignal) => get<TavilyStatus>('/api/tavily/status', signal),
   crawl: (signal?: AbortSignal) => get<CrawlStatus>('/api/crawl', signal),
   crawlRun: () => post<CrawlStatus>('/api/crawl/run', {}),
@@ -529,9 +547,8 @@ export const api = {
     post<Timeline>('/api/routes/timeline', { ...body, from: pt(body.from), to: pt(body.to) }, signal),
   parking: (body: ParkingBody, signal?: AbortSignal) => post<ParkingResult>('/api/parking', { ...body, near: pt(body.near) }, signal),
 
-  assistant: (message: string, context: Record<string, unknown> | null, signal?: AbortSignal) =>
-    post<AssistantAnswer>('/api/assistant', { message, context }, signal),
-  assistantStatus: (signal?: AbortSignal) => get<AssistantStatus>('/api/assistant/status', signal),
+  ask: (body: AskBody, signal?: AbortSignal) => post<AskReply>('/api/assistant', body, signal),
+  startResearch: (question: string) => post<{ id: string; status: string }>('/api/research', { question }),
 
   hazards: (signal?: AbortSignal) => get<{ hazards: Hazard[] }>('/api/hazards', signal),
   safePlaces: (bbox: BBox, kinds: string[], signal?: AbortSignal) => {

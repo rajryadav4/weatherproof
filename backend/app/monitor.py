@@ -251,9 +251,22 @@ def status() -> dict:
             "lastRun": snap.get("ran_at"), "changes": st["changes"][:5],
             "watching": len(snap.get("items") or snap.get("pages") or []),
             "maxAgeHours": tavily_client.max_age_hours(CADENCE_MINUTES) if m.kind == "search" else None,
+            # Fields the app's useMonitor hook reads.
+            "key": m.id, "baseline": len(snap.get("items") or snap.get("pages") or []),
         })
+    changes = recent_changes(48)
     return {"cadenceMinutes": CADENCE_MINUTES, "enabled": tavily_client.off_reason() is None,
-            "note": tavily_client.off_reason(), "monitors": monitors, "changes": recent_changes(48)}
+            "note": tavily_client.off_reason(), "monitors": monitors, "changes": changes,
+            "maxAgeHours": tavily_client.max_age_hours(CADENCE_MINUTES), "events": [event(c) for c in changes]}
+
+
+def event(change: dict) -> dict:
+    """A change in the app's MonitorEvent shape. The id is stable per monitor and URL, so the app announces a page once."""
+    source = change.get("monitorId") or change.get("source") or "crawl"
+    return {"id": hashlib.sha256(f"{source}|{change['url']}".encode()).hexdigest()[:16],
+            "monitor": source, "monitorName": change.get("monitor") or "Official pages",
+            "title": change.get("title") or tavily_client.domain(change["url"]), "url": change["url"],
+            "snippet": change.get("excerpt", ""), "published": change.get("published"), "detectedAt": change["at"]}
 
 
 # ---- background refresher (started by main.py) -----------------------------------

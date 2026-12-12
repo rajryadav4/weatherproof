@@ -69,7 +69,7 @@ export interface DrawRoute {
 }
 export interface ParkingMarker extends LatLng { id: string; title: string }
 /** A live alert on the map: a crime report from a user or a live 911 dispatch. */
-export interface LiveMarker extends LatLng { id: string; kind: 'report' | 'crime' | 'fire' | 'traffic' | 'hazmat' | 'rescue' | 'other'; title: string; lines: string[]; fresh?: boolean }
+export interface LiveMarker extends LatLng { id: string; kind: 'report' | 'crime' | 'fire' | 'traffic' | 'hazmat' | 'rescue' | 'other' | 'outage' | 'closure' | 'smoke' | 'storm' | 'flood' | 'help'; title: string; lines: string[]; fresh?: boolean }
 
 export function markerEl(cls: string, title?: string): HTMLDivElement {
   const wrap = document.createElement('div');
@@ -174,7 +174,7 @@ export class MapController {
     if (import.meta.env.DEV) (window as unknown as { __crMap?: maplibregl.Map }).__crMap = this.map;
     this.map.addControl(new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Crime data: <a href="https://data.seattle.gov/d/tazs-3rd5" target="_blank" rel="noopener">Seattle Police</a> · Safe places &copy; OpenStreetMap contributors',
+      customAttribution: 'Alerts: NWS, USGS, FEMA · Safe places &copy; OpenStreetMap contributors',
     }), 'bottom-right');
     // Zoom, 3D and "my location" are the map tools at the top right of the screen (components/MapTools.tsx).
     this.map.on('load', () => {

@@ -24,7 +24,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config, crawler, lists, llm, monitor
+from . import ai, config, crawler, lists, llm, monitor
 from .llm import DEFAULT_MODEL, MODEL, _opus  # noqa: F401 - re-exported
 from .tavily_client import tavily_key  # noqa: F401 - re-exported for the status endpoint
 from .web_search import run as web_search
@@ -143,10 +143,10 @@ def check_citations(briefing: Briefing, sources: list[dict]) -> dict:
             "droppedCitations": dropped}
 
 
-def ask_claude(sources: list[dict], lat: float, lng: float) -> Briefing:
+def ask_claude(sources: list[dict], lat: float, lng: float, lang: str | None = None) -> Briefing:
     prompt = (f"Location: {lat:.4f}, {lng:.4f} (Seattle area). Time now: {time.strftime('%Y-%m-%d %H:%M %Z')}.\n"
               f"Write one section for each topic: {', '.join(TOPIC_LABELS)}.\n\nSources:\n{llm.evidence(sources)}")
-    return llm.parse(SYSTEM, prompt, Briefing)
+    return llm.parse(SYSTEM + ai.language_rule(lang), prompt, Briefing)
 
 
 def crawled_pages() -> list[dict]:
@@ -170,8 +170,8 @@ def stack(web: list[dict], changes: list[dict], help_rows: list[dict], crawled: 
     ]
 
 
-async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
-    key = (round(lat, 2), round(lng, 2))
+async def build(lat: float, lng: float, official: dict, outlook: dict, lang: str | None = None) -> dict:
+    key = (round(lat, 2), round(lng, 2), lang or "en")
     hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
         return {**hit[1], "cached": True}
@@ -182,7 +182,7 @@ async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
     help_rows = lists.cached_rows("help-centers")
     crawled = crawled_pages()
     sources = number_sources(official, outlook, web, changes, help_rows, crawled)
-    briefing = await asyncio.to_thread(ask_claude, sources, lat, lng)
+    briefing = await asyncio.to_thread(ask_claude, sources, lat, lng, lang)
     result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": bool(web) or note is None,
               "webEvidence": summarize_web(web), "stack": stack(web, changes, help_rows, crawled), "note": note,
               "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "cached": False,

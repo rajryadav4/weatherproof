@@ -41,7 +41,15 @@ interface Props {
   onStop: () => void;
   onReroute: () => void;
   onExit: () => void;
+  /** survival: an emergency; navigate: plain walking directions to a chosen place. */
+  mode?: 'survival' | 'navigate';
+  voice: boolean;
+  onVoice: () => void;
+  /** Ready-made SMS links for the safety list (empty when nobody is saved). */
+  share: ShareInfo | null;
 }
+
+export interface ShareInfo { all: string; each: { name: string; href: string }[]; text: string }
 
 export default function SurvivalSheet(p: Props) {
   const { location } = useApp();
@@ -50,6 +58,7 @@ export default function SurvivalSheet(p: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const demo = Boolean(p.alert?.demo);
   const arrived = Boolean(p.progress?.arrived);
+  const navOnly = p.mode === 'navigate';
 
   useEffect(() => { titleRef.current?.focus(); }, [p.hazard]);
   // While walking, keep the sheet small so the map leads.
@@ -73,14 +82,17 @@ export default function SurvivalSheet(p: Props) {
       <button className="sheet-handle" type="button" onClick={cycle}
         aria-label={size === 'full' ? 'Make the instructions smaller' : 'Show more instructions'} aria-expanded={size !== 'min'} />
       <div className="sv-head">
-        <span className="sv-badge"><Icon name="octagon" className="icon-sm" />Survival mode</span>
+        <span className="sv-badge">{navOnly ? <><Icon name="nav" className="icon-sm" />Navigation</> : <><Icon name="octagon" className="icon-sm" />Survival mode</>}</span>
         {demo && <span className="sv-demo">DEMO · not a real alert</span>}
-        <button className="sv-exit" type="button" onClick={p.onExit}>I'm safe · exit</button>
+        <button className="sv-voice" type="button" aria-pressed={p.voice} onClick={p.onVoice} title={p.voice ? 'Voice directions on' : 'Voice directions off'}>
+          <Icon name={p.voice ? 'volume' : 'mute'} className="icon-sm" />{p.voice ? 'Voice on' : 'Voice off'}
+        </button>
+        <button className="sv-exit" type="button" onClick={p.onExit}>{navOnly ? 'End' : "I'm safe · exit"}</button>
       </div>
       <h1 id="sv-title" ref={titleRef} tabIndex={-1}>{p.hazardLabel}</h1>
 
       <div className="sv-body">
-        <div className="sv-official">
+        {!navOnly && <div className="sv-official">
           <p className="sv-label">
             {p.alert?.instruction ? (demo ? 'Simulated instruction (DEMO)' : `Official instruction${p.alert.sender ? ` · ${p.alert.sender}` : ''}`) : 'Do this now'}
           </p>
@@ -88,10 +100,30 @@ export default function SurvivalSheet(p: Props) {
           {p.alert ? (
             <p className="sv-meta">{p.alert.headline || p.alert.event}{p.alert.expires && ` · until ${formatTime(p.alert.expires)}`}</p>
           ) : <p className="sv-meta">You turned this on. No official alert has been received for your location.</p>}
-        </div>
+        </div>}
+
+        {!navOnly && (
+          <section className="sv-share" aria-label="Tell my people">
+            <h2>Tell my people</h2>
+            {p.share ? (
+              <>
+                <p className="sv-note">Sends your location and this alert. Your phone opens the message; you tap Send.</p>
+                <div className="sv-actions">
+                  <a className="sv-nav" href={p.share.all}><Icon name="message" className="icon-sm" />Text everyone ({p.share.each.length})</a>
+                  {typeof navigator !== 'undefined' && 'share' in navigator && (
+                    <button className="sv-btn" type="button" onClick={() => { navigator.share({ text: p.share!.text }).catch(() => undefined); }}>Share…</button>
+                  )}
+                </div>
+                {p.share.each.length > 1 && (
+                  <p className="sv-note">{p.share.each.map((c, i) => <span key={c.href}>{i > 0 && ' · '}<a href={c.href}>{c.name}</a></span>)}</p>
+                )}
+              </>
+            ) : <p className="sv-note">No one on your safety list yet. Add loved ones in the Safe tab.</p>}
+          </section>
+        )}
 
         <section className="sv-go" aria-label="Where to go">
-          <h2>{arrived ? 'You have arrived' : p.nav ? 'Walking to safety' : 'Go to the nearest safe place'}</h2>
+          <h2>{arrived ? 'You have arrived' : p.nav ? (navOnly ? 'Walking there' : 'Walking to safety') : (navOnly ? 'Walking directions' : 'Go to the nearest safe place')}</h2>
           {!location ? (
             <>
               <p className="sv-note">Set your location to see the way on the map.</p>
@@ -158,10 +190,10 @@ export default function SurvivalSheet(p: Props) {
           </details>
         )}
 
-        <section aria-labelledby="sv-check">
+        {!navOnly && <section aria-labelledby="sv-check">
           <h2 id="sv-check">Checklist</h2>
           <ol className="sv-checklist">{guidance.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-        </section>
+        </section>}
 
         <section aria-labelledby="sv-call">
           <h2 id="sv-call">Emergency numbers</h2>
@@ -178,7 +210,7 @@ export default function SurvivalSheet(p: Props) {
           </section>
         )}
 
-        <button className="sv-exit big" type="button" onClick={p.onExit}>I'm safe · exit survival mode</button>
+        <button className="sv-exit big" type="button" onClick={p.onExit}>{navOnly ? 'End navigation' : "I'm safe · exit survival mode"}</button>
         <p className="sv-foot">Weatherproof is a helper. It does not replace official alerts or emergency services. Always follow instructions from officials.</p>
       </div>
     </aside>

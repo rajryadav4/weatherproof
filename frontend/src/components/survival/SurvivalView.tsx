@@ -3,7 +3,7 @@
 // distance and time to go, and the next turn. "Navigate" follows you (watchPosition, only while
 // navigating); "Simulate" plays the walk for demos. Instructions sit in a collapsible sheet / side panel.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Alert } from '../../api';
 import { useApp } from '../../context';
 import { useNearestPlaces, useSafeAreas } from '../../hooks/safety';
@@ -12,8 +12,13 @@ import type { DangerAlerts } from '../../lib/danger';
 import { isAbort } from '../../lib/format';
 import { bearing, circleRing, cumulative, pointAt, type LatLng, type Pt } from '../../lib/geo';
 import { fetchWalkRoute, type RawRoute } from '../../lib/osrm';
+import { loadContacts } from '../../lib/storage';
+import { hush, say } from '../../lib/voice';
+import { speechLang } from '../../lib/lang';
+import { cleanPhone, mapLink, smsHref } from '../../lib/walk';
+import { formatDistance } from '../../lib/format';
 import NavChip, { type NavInfo } from '../trip/NavChip';
-import SurvivalSheet, { type Target } from './SurvivalSheet';
+import SurvivalSheet, { type ShareInfo, type Target } from './SurvivalSheet';
 
 interface Props {
   hazard: string;
@@ -22,15 +27,20 @@ interface Props {
   otherAlerts: Alert[];
   danger: DangerAlerts;
   onExit: () => void;
+  mode?: 'survival' | 'navigate';
+  /** Navigate mode: the place to walk to. */
+  preset?: Target | null;
 }
 
 let planSeq = 0;
 
-export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit }: Props) {
+export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null }: Props) {
   const { ctrl, location } = useApp();
   const nearest = useNearestPlaces(location, hazard, 4);
   const safeAreas = useSafeAreas(location, hazard);
-  const [choice, setChoice] = useState<Target | null>(null);
+  const [choice, setChoice] = useState<Target | null>(preset);
+  useEffect(() => { if (preset) setChoice(preset); }, [preset]);
+  const [voice, setVoice] = useState(true);
   const [route, setRoute] = useState<{ key: string; data: RawRoute | null; error: string | null } | null>(null);
   const [nav, setNav] = useState<TripPlan | null>(null);
   const [rerouteFrom, setRerouteFrom] = useState<LatLng | null>(null);
@@ -127,6 +137,31 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
   };
   const choose = (t: Target) => { setNav(null); setRerouteFrom(null); setChoice(t); };
 
+  // Spoken turn-by-turn directions: the first turn when walking starts, each new turn, and the arrival.
+  const lastSaid = useRef('');
+  useEffect(() => {
+    if (!nav || !progress || !voice) return;
+    const line = progress.arrived ? `You have arrived at ${target?.name ?? 'your destination'}.`
+      : progress.offRoute ? 'You are off the route. Tap re-route, or head back to the line on the map.'
+      : progress.nextStep ? `In ${formatDistance(progress.distToNext)}, ${progress.nextStep.instruction}.` : '';
+    const key = progress.arrived ? 'arrived' : progress.offRoute ? 'off' : progress.nextStep?.instruction ?? '';
+    if (line && key !== lastSaid.current) { lastSaid.current = key; say(line, undefined, speechLang('en')); }
+  }, [nav, progress, voice, target?.name]);
+  useEffect(() => { if (!nav) lastSaid.current = ''; }, [nav]);
+  useEffect(() => () => hush(), []);
+
+  // The safety list: one message with the alert and where you are, ready to send.
+  const share = useMemo<ShareInfo | null>(() => {
+    const people = loadContacts();
+    if (!people.length) return null;
+    const where = location ? ` My location: ${mapLink(location)}` : '';
+    const going = target ? ` I am heading to ${target.name}.` : '';
+    const what = String(alert?.headline || alert?.event || hazardLabel).replace(/[.\s]+$/, '');
+    const text = `Weatherproof alert: ${what}. I may be in the affected area.${where}${going} Sent from Weatherproof.`;
+    const all = `sms:${people.map((c) => cleanPhone(c.phone)).join(',')}?&body=${encodeURIComponent(text)}`;
+    return { all, text, each: people.map((c) => ({ name: c.name, href: smsHref(c.phone, text) })) };
+  }, [location, target, alert, hazardLabel]);
+
   const info: NavInfo | null = useMemo(() => {
     if (!target) return null;
     if (nav && progress) {
@@ -155,6 +190,7 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
         route={ready} routeError={route?.key === key ? route.error : null} routeLoading={Boolean(key) && !ready && !(route?.key === key && route.error)}
         nav={nav} progress={progress} advice={safeAreas.data?.advice ?? null}
         onChoose={choose} onNavigate={begin} onStop={stop} onReroute={reroute} onExit={onExit}
+        mode={mode} voice={voice} onVoice={() => { if (voice) hush(); setVoice(!voice); }} share={share}
       />
     </>
   );
