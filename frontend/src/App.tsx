@@ -257,17 +257,30 @@ export default function App() {
 
   // Turn-by-turn walking directions to a chosen place (from Safe places, Ask or the simulator).
   const [navTarget, setNavTarget] = useState<Target | null>(null);
-  const navigateTo = useCallback((to: { name: string; lat: number; lng: number; detail?: string; reason?: string; safeKind?: string }) => {
-    const here = userLocation ?? { lat: DEMO_START.lat, lng: DEMO_START.lng };
-    if (!userLocation) {
-      setUserLocation({ lat: DEMO_START.lat, lng: DEMO_START.lng, source: 'demo' });
-      showToast('No location set: starting from Pike Place Market. Tap My location for real directions.', { duration: 7000 });
+  const navigateTo = useCallback(async (to: { name: string; lat: number; lng: number; detail?: string; reason?: string; safeKind?: string }) => {
+    // Start from your real position: a GPS fix now, unless the location already came from GPS.
+    let here: LatLng | null = userLocation?.source === 'gps' ? userLocation : null;
+    if (!here) {
+      try {
+        here = await locate();
+      } catch (e) {
+        if (userLocation && userLocation.source !== 'demo') {
+          here = userLocation;
+          showToast(`${e instanceof Error ? e.message : 'GPS is not available.'} Starting from the spot you set on the map.`, { duration: 7000 });
+        } else {
+          showToast(`${e instanceof Error ? e.message : 'GPS is not available.'} Tap the map where you are, then press Navigate again.`, {
+            duration: 10000, actionLabel: 'Pick on map',
+            onAction: () => startPick('Tap the map where you are', (p) => setUserLocation({ ...p, source: 'map' })),
+          });
+          return;
+        }
+      }
     }
     const R = 6371000, toRad = Math.PI / 180;
     const dist = Math.round(R * Math.hypot((to.lat - here.lat) * toRad, (to.lng - here.lng) * toRad * Math.cos(here.lat * toRad)));
     setNavTarget({ id: `n${to.lat},${to.lng}`, lat: to.lat, lng: to.lng, name: to.name, detail: to.detail ?? to.reason ?? '',
       distanceM: dist, reason: to.reason, kind: to.safeKind });
-  }, [userLocation, showToast]);
+  }, [userLocation, showToast, locate, startPick]);
   const routeTo = navigateTo;
 
   useEffect(() => {

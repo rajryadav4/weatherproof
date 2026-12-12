@@ -39,7 +39,8 @@ interface Props {
 let planSeq = 0;
 
 export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null, closures = [], zone = null }: Props) {
-  const { ctrl, location } = useApp();
+  const { ctrl, location, locate, toast } = useApp();
+  const [pendingNav, setPendingNav] = useState(false);
   const nearest = useNearestPlaces(location, hazard, 4);
   const safeAreas = useSafeAreas(location, hazard);
   const [choice, setChoice] = useState<Target | null>(preset);
@@ -74,6 +75,10 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
   // used to fetch the route again, redraw it and re-fit the map, so the map could not be moved.
   const [anchor, setAnchor] = useState<LatLng | null>(null);
   useEffect(() => { if (!anchor && location) setAnchor(location); }, [anchor, location]);
+  // A GPS fix that arrives later (or after a demo or map point) moves the planned start to where you really are.
+  useEffect(() => {
+    if (!nav && !rerouteFrom && location?.source === 'gps' && anchor && distM(anchor, location) > 40) setAnchor(location);
+  }, [location, anchor, nav, rerouteFrom]);
   useEffect(() => { setAnchor(null); }, [target?.id]);
   const start = rerouteFrom ?? anchor ?? location;
   const key = target && start ? `${start.lat.toFixed(5)},${start.lng.toFixed(5)}>${target.id}` : null;
@@ -153,7 +158,7 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
     if (!nav) ctrl.fit(ready.coords, 17, 0.42);
   }, [ctrl, ready, target]);
 
-  const begin = (simulate: boolean) => {
+  const startNav = (simulate: boolean) => {
     if (!ready || !target || !start) return;
     setNav({
       id: ++planSeq, coords: ready.coords, duration: ready.duration, distance: ready.distance, steps: ready.steps,
@@ -161,12 +166,42 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
       mode: 'walk', simulate, survival: true,
     });
   };
+  // Navigate starts from where you really are: a fresh GPS fix, and a new route when you are away from the planned start.
+  const begin = async (simulate: boolean) => {
+    if (!ready || !target || !start) return;
+    if (!simulate) {
+      try {
+        const fix = await locate();
+        if (distM(fix, start) > 40) {
+          setRerouteFrom({ lat: fix.lat, lng: fix.lng });
+          setPendingNav(true);
+          toast('Planning the route from where you are…', { duration: 3000 });
+          return;
+        }
+      } catch (e) {
+        toast(`${e instanceof Error ? e.message : 'Could not get your location.'} Guidance starts from the marked start point.`, { duration: 7000 });
+      }
+    }
+    startNav(simulate);
+  };
+  useEffect(() => {
+    if (pendingNav && ready) { setPendingNav(false); startNav(false); }
+  }, [pendingNav, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const stop = () => { setNav(null); setRerouteFrom(null); };
   const reroute = () => {
     if (!progress) return;
+    const live = nav && !nav.simulate;
     setRerouteFrom({ lat: progress.pos[0], lng: progress.pos[1] });
     setNav(null);
+    if (live) setPendingNav(true);
   };
+  // Off the route for 8 seconds while walking: re-route from where you are, without asking.
+  useEffect(() => {
+    if (!nav || nav.simulate || !progress?.offRoute || progress.arrived) return;
+    const t = window.setTimeout(() => { toast('Off the route: finding a new way from where you are.', { duration: 4000 }); reroute(); }, 8000);
+    return () => window.clearTimeout(t);
+  }, [nav, progress?.offRoute, progress?.arrived]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (t: Target) => { setNav(null); setRerouteFrom(null); setChoice(t); };
 
   // Spoken turn-by-turn directions: the first turn when walking starts, each new turn, and the arrival.
