@@ -11,11 +11,19 @@ Follows the tavily-list skill:
   seattle.gov). Rows that share an identity are merged and the folded-in names recorded.
 - Stop at the cap, or when every angle has run. Either way the list is "not exhaustive": the response says how
   it stopped, which angles ran, and the likely gaps.
+
+Freshest sources first: the official pages the crawler (crawler.py) has read for this topic go in ahead of the
+search results. Rows with an address are geocoded (geocode.py) so Safe places can show them on the map. A background
+refresher rebuilds the help-centers list every LIST_REFRESH_MINUTES, and sooner when the crawler sees new
+help pages.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
+import os
 import re
 import time
 from dataclasses import dataclass
@@ -23,9 +31,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config, llm, tavily_client
+from . import config, crawler, geocode, llm, tavily_client
 
+log = logging.getLogger("weatherproof.lists")
 CACHE_SECONDS = 3600
+REFRESH_MINUTES = int(os.environ.get("LIST_REFRESH_MINUTES", "180"))
 SHARED_HOSTS = ("seattle.gov", "kingcounty.gov", "wa.gov", "facebook.com", "instagram.com", "x.com",
                 "twitter.com", "google.com", "yelp.com", "211wa.org", "redcross.org", "spl.org")
 
@@ -41,6 +51,7 @@ class ListSpec:
     domains: tuple[str, ...] = ()
     kinds: tuple[str, ...] = ()
     gaps: str = ""
+    topic: str = ""             # the crawler topic whose pages feed this list
 
 
 LISTS: dict[str, ListSpec] = {
@@ -56,6 +67,7 @@ LISTS: dict[str, ListSpec] = {
         domains=("seattle.gov", "kingcounty.gov", "211wa.org", "redcross.org"),
         kinds=("cooling", "warming", "clean_air", "shelter", "resource_hub", "other"),
         gaps="Places only listed on social media or by phone (211), and small faith or community sites.",
+        topic="where_to_get_help",
     ),
     "road-closures": ListSpec(
         slug="road-closures",
@@ -69,6 +81,7 @@ LISTS: dict[str, ListSpec] = {
         domains=("seattle.gov", "wsdot.wa.gov", "kingcounty.gov"),
         kinds=("full_closure", "lane_closure", "bridge", "ramp", "other"),
         gaps="Short utility work, events and closures posted only on the WSDOT or SDOT live maps.",
+        topic="road_closures",
     ),
 }
 
@@ -154,15 +167,21 @@ async def gather(spec: ListSpec) -> tuple[list[dict], list[str]]:
     except Exception:  # noqa: BLE001 - fall back to the search snippets
         pass
     sources: list[dict] = []
+    crawled = {p["url"]: p for p in [*crawler.fresh_pages(spec.topic, days=14, limit=8),
+                                     *crawler.reference_pages(spec.topic, limit=4)]} if spec.topic else {}
+    for p in crawled.values():  # freshest official pages first, already read by the crawler
+        sources.append({"id": len(sources) + 1, "kind": "crawled", "title": p["title"], "url": p["url"],
+                        "text": p["text"][:6000], "site": p["site"], "published": p.get("published")})
+    pages = {u: t for u, t in pages.items() if u not in crawled}
     for url, text in pages.items():
         sources.append({"id": len(sources) + 1, "kind": "page", "title": url, "url": url, "text": text,
                         "site": tavily_client.domain(url)})
     for r in results:
-        if r["url"] not in pages:
+        if r["url"] not in pages and r["url"] not in crawled:
             sources.append({"id": len(sources) + 1, "kind": "search", "title": r.get("title") or r["url"],
                             "url": r["url"], "text": " ".join((r.get("content") or "").split())[:900],
                             "site": tavily_client.domain(r["url"]), "published": r.get("published_date")})
-    return sources, list(pages)
+    return sources, [*crawled, *pages]
 
 
 def ask_rows(spec: ListSpec, sources: list[dict]) -> Rows:
@@ -185,6 +204,7 @@ async def build(slug: str, refresh: bool = False) -> dict:
     rows, merged = merge(rows)
     stop = "hit the cap" if len(rows) >= spec.cap else "every angle ran"
     rows = rows[:spec.cap]
+    await geocode.geocode_rows(rows)
     result = {
         "slug": slug, "title": spec.title, "inclusion": spec.inclusion, "asOf": time.strftime("%Y-%m-%d %H:%M"),
         "cap": spec.cap, "stop": stop, "rows": rows, "merged": merged, "droppedRows": dropped,
@@ -196,6 +216,12 @@ async def build(slug: str, refresh: bool = False) -> dict:
     return result
 
 
+def cached(slug: str) -> dict | None:
+    """The last built list, however old (Safe places shows it with its date), or None."""
+    hit = _cache.get(slug)
+    return hit[1] if hit else None
+
+
 def cached_rows(slug: str) -> list[dict]:
     """Rows from a list built in the last hour, without building one (the briefing must stay fast)."""
     if config.offline():
@@ -205,3 +231,41 @@ def cached_rows(slug: str) -> list[dict]:
 
 
 Slug = Literal["help-centers", "road-closures"]
+
+
+# ---- background refresher (started by main.py) ----------------------------------
+
+async def _loop() -> None:
+    """Keep the help-centers list current: rebuild it every REFRESH_MINUTES, and within a few minutes of the
+    crawler seeing a new or changed help page."""
+    last = 0.0
+    seen_event = ""
+    while True:
+        events = [e for e in crawler.recent_events(24) if "where_to_get_help" in e.get("topics", [])]
+        newest = events[0]["at"] if events else ""
+        due = time.monotonic() - last > REFRESH_MINUTES * 60 or newest > seen_event
+        if due:
+            try:
+                await build("help-centers", refresh=True)
+                last, seen_event = time.monotonic(), newest
+                log.info("help-centers list rebuilt")
+            except (tavily_client.TavilyOff, llm.LLMUnavailable) as exc:
+                log.info("help-centers list not rebuilt: %s", exc)
+                last = time.monotonic()  # try again next period, not every tick
+            except Exception:  # noqa: BLE001
+                log.exception("help-centers list rebuild failed")
+                last = time.monotonic()
+        await asyncio.sleep(300)
+
+
+def start() -> asyncio.Task | None:
+    if tavily_client.off_reason() or REFRESH_MINUTES <= 0 or not os.environ.get("ANTHROPIC_API_KEY"):
+        return None
+    return asyncio.create_task(_loop())
+
+
+async def stop(task: asyncio.Task | None) -> None:
+    if task:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task

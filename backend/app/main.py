@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from dotenv import load_dotenv
 
-from . import alerts_store, config, monitor, outlook_store, privacy
+from . import alerts_store, config, crawler, lists, monitor, outlook_store, privacy
 from .routers import alerts, briefing, hazard, hazard_zones, outlook, safe_places, simulate, tavily
 
 load_dotenv(config.REPO / ".env")  # TAVILY_API_KEY, ANTHROPIC_API_KEY and settings, if a .env exists
@@ -24,11 +24,15 @@ async def lifespan(_app: FastAPI):
     # Load the alerts and outlook snapshots; start their refreshers unless WEATHERPROOF_OFFLINE is set.
     refresher = alerts_store.start()
     outlook_refresher = outlook_store.start()
-    watcher = monitor.start()  # Tavily Monitor: checks watched sources every MONITOR_CADENCE_MINUTES
+    crawl = crawler.start()      # Tavily Crawl: official pages, each source on its own cadence
+    watcher = monitor.start()    # Tavily Monitor: news searches every MONITOR_CADENCE_MINUTES
+    help_list = lists.start()    # Tavily List: rebuilds the help-centers list (needs Claude)
     try:
         yield
     finally:
+        await lists.stop(help_list)
         await monitor.stop(watcher)
+        await crawler.stop(crawl)
         await outlook_store.stop(outlook_refresher)
         await alerts_store.stop(refresher)
 
@@ -36,7 +40,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Weatherproof API",
     version="0.1.0",
-    description="A live Claude + Tavily briefing (Tavily Search, Monitor, List, Entity and Research), official alerts, hazard outlook, safe places, hazard zones and a disaster simulator for Seattle.",
+    description="A live Claude + Tavily briefing (Tavily Crawl, Search, Monitor, List, Entity and Research), official alerts, hazard outlook, safe places, hazard zones and a disaster simulator for Seattle.",
     lifespan=lifespan,
 )
 app.add_middleware(

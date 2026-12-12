@@ -437,11 +437,20 @@ export interface Briefing {
 }
 
 // ---- Tavily capabilities: Search, Monitor, List, Entity, Research ----
-export type TavilyCapabilityKey = 'search' | 'monitor' | 'list' | 'entity' | 'research';
+export type TavilyCapabilityKey = 'crawl' | 'search' | 'monitor' | 'list' | 'entity' | 'research';
+
+export interface CrawlSource {
+  id: string; name: string; kind: 'feed' | 'page' | 'site'; url: string; topics: string[]; cadenceMinutes: number; pages: number;
+  newest: string | null; lastRun: string | null; nextDue: string | null; status: 'never_run' | 'baseline' | 'ok' | 'failed' | 'refused'; error: string | null;
+}
+export interface CrawlEvent { type: 'new' | 'changed'; url: string; title: string; excerpt: string; at: string; source: string; sourceName: string; topics: string[]; site: string; published: string | null }
+export interface CrawlPage { url: string; title: string; site: string; topics: string[]; published: string | null; last_changed: string }
+export interface CrawlStatus { enabled: boolean; note: string | null; pages: number; freshThisWeek: number; sources: CrawlSource[]; events: CrawlEvent[]; fresh: CrawlPage[]; newEvents?: CrawlEvent[] }
+export interface LiveHelpCenters { rows: (ListRow & { lat: number; lng: number })[]; unmapped?: number; asOf: string | null; inclusion?: string; note: string | null }
 export interface TavilyCapability { capability: TavilyCapabilityKey; label: string; what: string; here: string; feeds: string[] }
 export interface TavilyStatus { enabled: boolean; note: string | null; model: string; capabilities: TavilyCapability[]; stack: string }
 
-export interface MonitorChange { url: string; title: string; excerpt: string; at: string; monitor: string; topic: string; site: string; kind: 'search' | 'extract' }
+export interface MonitorChange { url: string; title: string; excerpt: string; at: string; monitor: string; topic: string; site: string; kind: 'search' | 'extract' | 'crawl' }
 export interface MonitorInfo {
   id: string; name: string; kind: 'search' | 'extract'; topic: string; alertWhen: string; query: string | null; urls: string[];
   status: 'never_run' | 'baseline' | 'ok' | 'failed' | 'refused'; error: string | null; lastRun: string | null;
@@ -450,7 +459,7 @@ export interface MonitorInfo {
 export interface MonitorStatus { cadenceMinutes: number; enabled: boolean; note: string | null; monitors: MonitorInfo[]; changes: MonitorChange[]; newChanges?: MonitorChange[] }
 
 export type ListSlug = 'help-centers' | 'road-closures';
-export interface ListRow { name: string; website: string; description: string; kind: string; address: string; hours: string; source: string }
+export interface ListRow { name: string; website: string; description: string; kind: string; address: string; hours: string; source: string; lat?: number; lng?: number }
 export interface TavilyList {
   slug: ListSlug; title: string; inclusion: string; asOf: string; cap: number; stop: string; rows: ListRow[];
   merged: { kept: string; folded: string[] }[]; droppedRows: number;
@@ -479,6 +488,9 @@ export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API
 export const api = {
   briefing: (lat: number, lng: number, signal?: AbortSignal) => post<Briefing>('/api/briefing', pt({ lat, lng }, 3), signal),
   tavilyStatus: (signal?: AbortSignal) => get<TavilyStatus>('/api/tavily/status', signal),
+  crawl: (signal?: AbortSignal) => get<CrawlStatus>('/api/crawl', signal),
+  crawlRun: () => post<CrawlStatus>('/api/crawl/run', {}),
+  liveHelpCenters: (signal?: AbortSignal) => get<LiveHelpCenters>('/api/help-centers/live', signal),
   monitor: (signal?: AbortSignal) => get<MonitorStatus>('/api/monitor', signal),
   monitorRun: () => post<MonitorStatus>('/api/monitor/run', {}),
   list: (slug: ListSlug, refresh = false, signal?: AbortSignal) => get<TavilyList>(`/api/lists/${slug}${refresh ? '?refresh=true' : ''}`, signal),

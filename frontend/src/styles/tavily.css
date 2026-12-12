@@ -63,3 +63,9 @@
 /* The briefing's "fed by" strip. */
 .briefing .brief-stack { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; padding: 0; border: 0;
   background: none; cursor: pointer; font: inherit; color: var(--text-3); }
+.cap-crawl { --cap: #0f8a8a; }
+.tv-stat { margin: 6px 0; font-size: .88rem; }
+
+/* Safe places: help centers found on official sites (Tavily List + Crawl). */
+.live-help .safe-item { text-align: left; }
+.live-help .cap-tag { margin-left: 6px; }

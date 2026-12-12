@@ -1,4 +1,5 @@
-// The Tavily screen: the five Tavily capabilities this app uses, and how they stack.
+// The Tavily screen: the Tavily capabilities this app uses, and how they stack.
+//   Crawl    -> official pages kept current on a schedule; feeds the briefing, Monitor and List
 //   Search   -> feeds the live briefing (Now), with Extract for clean page text
 //   Monitor  -> watched official pages and searches; what changed feeds the briefing
 //   List     -> current help centers and road closures; rows feed the briefing and open Entity profiles
@@ -8,7 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  api, errorMessage, type EntityProfile, type ListRow, type ListSlug, type MonitorStatus, type ResearchResult,
+  api, errorMessage, type CrawlStatus, type EntityProfile, type ListRow, type ListSlug, type MonitorStatus, type ResearchResult,
   type ResearchTopic, type TavilyCapabilityKey, type TavilyList, type TavilyStatus,
 } from '../../api';
 import { useApp } from '../../context';
@@ -19,10 +20,10 @@ import More from '../More';
 import { Icon } from '../ui';
 
 export const CAP_ICON: Record<TavilyCapabilityKey, string> = {
-  search: 'search', monitor: 'bell', list: 'layers', entity: 'user', research: 'info',
+  crawl: 'map', search: 'search', monitor: 'bell', list: 'layers', entity: 'user', research: 'info',
 };
 const CAP_LABEL: Record<TavilyCapabilityKey, string> = {
-  search: 'Search', monitor: 'Monitor', list: 'List', entity: 'Entity', research: 'Research',
+  crawl: 'Crawl', search: 'Search', monitor: 'Monitor', list: 'List', entity: 'Entity', research: 'Research',
 };
 
 /** A small "Tavily <capability>" tag, used on every card here and on the briefing. */
@@ -54,10 +55,17 @@ function StackHero({ status }: { status: TavilyStatus | null }) {
   return (
     <div className="section tv-hero">
       <h2>Powered by Tavily, written by Claude</h2>
-      <p className="hint">Five Tavily capabilities, stacked so each one feeds the next:</p>
+      <p className="hint">Six Tavily capabilities, stacked so each one feeds the next. The crawler keeps the data current:</p>
+      <div className="tv-flow" aria-label="Crawl feeds Monitor and List">
+        <div className="tv-flow-in"><CapTag cap="crawl" /></div>
+        <span className="tv-arrow" aria-hidden="true">→</span>
+        <div className="tv-flow-in"><CapTag cap="monitor" /><CapTag cap="list" /></div>
+        <span className="tv-arrow" aria-hidden="true">→</span>
+        <div className="tv-flow-out"><Icon name="shield" className="icon-sm" /><b>Safe places map</b></div>
+      </div>
       <div className="tv-flow" aria-label="How the capabilities stack">
         <div className="tv-flow-in">
-          <CapTag cap="search" /><CapTag cap="monitor" /><CapTag cap="list" />
+          <CapTag cap="crawl" /><CapTag cap="search" /><CapTag cap="monitor" /><CapTag cap="list" />
         </div>
         <span className="tv-arrow" aria-hidden="true">→</span>
         <div className="tv-flow-out"><Icon name="bolt" className="icon-sm" /><b>Live briefing</b><small>Claude {status?.model ?? 'Opus'}</small></div>
@@ -83,6 +91,63 @@ function StackHero({ status }: { status: TavilyStatus | null }) {
   );
 }
 
+// ---------------------------------------------------------------- Crawl
+
+const KIND_WORD = { feed: 'Follows new posts', page: 'Re-reads the page', site: 'Maps the site' } as const;
+
+function CrawlCard() {
+  const [data, setData] = useState<CrawlStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const c = new AbortController();
+    const load = () => api.crawl(c.signal).then(setData).catch((e) => { if (!c.signal.aborted) setError(errorMessage(e, 'the crawler')); });
+    load();
+    const t = window.setInterval(load, 60_000);  // the crawler runs in the background: keep this card current
+    return () => { c.abort(); window.clearInterval(t); };
+  }, []);
+  const runNow = () => {
+    setBusy(true); setError(null);
+    api.crawlRun().then(setData).catch((e) => setError(errorMessage(e, 'the crawler'))).finally(() => setBusy(false));
+  };
+  const lastRun = data?.sources.map((s) => s.lastRun).filter(Boolean).sort().pop();
+  return (
+    <Card cap="crawl" title="Official pages, kept current" sub="The crawler follows official Seattle sites to their newest posts and re-reads live status pages, each on its own schedule."
+      action={<button className="link" type="button" onClick={runNow} disabled={busy || data?.enabled === false}>{busy ? 'Crawling…' : 'Crawl now'}</button>}>
+      {error && <p className="form-error">{error}</p>}
+      {!data && !error && <div className="skeleton skeleton-sm" aria-hidden="true" />}
+      {data && (
+        <>
+          {!data.enabled && <p className="form-error">{data.note}</p>}
+          <p className="tv-stat"><b>{data.pages}</b> official pages kept · <b>{data.freshThisWeek}</b> new or changed this week{lastRun ? ` · last crawl ${relativeTime(lastRun)}` : ''}</p>
+          {data.fresh.length > 0 && (
+            <ul className="tv-changes">
+              {data.fresh.slice(0, 6).map((p) => (
+                <li key={p.url}>
+                  <a href={p.url} target="_blank" rel="noreferrer"><b>{p.title}</b></a>
+                  <small> · {p.site} · {p.published ? `posted ${relativeTime(p.published)}` : `updated ${relativeTime(p.last_changed)}`}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+          <More label={`${data.sources.length} official sources`}>
+            <ul className="tv-monitors">
+              {data.sources.map((s) => (
+                <li key={s.id}>
+                  <b>{s.name}</b> <span className={`tv-state is-${s.status}`}>{s.status.replace('_', ' ')}</span>
+                  <br /><small>{KIND_WORD[s.kind]} every {s.cadenceMinutes >= 60 ? `${Math.round(s.cadenceMinutes / 60)} h` : `${s.cadenceMinutes} min`} · {s.pages} pages{s.lastRun ? ` · ${relativeTime(s.lastRun)}` : ''}</small>
+                  <br /><small><a href={s.url} target="_blank" rel="noreferrer">{s.url}</a></small>
+                  {s.error && <><br /><small className="form-error">{s.error}</small></>}
+                </li>
+              ))}
+            </ul>
+          </More>
+        </>
+      )}
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- Monitor
 
 function MonitorCard() {
@@ -100,7 +165,7 @@ function MonitorCard() {
   };
   const lastRun = data?.monitors.map((m) => m.lastRun).filter(Boolean).sort().pop();
   return (
-    <Card cap="monitor" title="What changed" sub="Watches official pages and searches, and flags only what is new since the last check."
+    <Card cap="monitor" title="What changed" sub="New and changed official pages from the crawler, plus news searches, flagging only what is new since the last check."
       action={<button className="link" type="button" onClick={runNow} disabled={busy || data?.enabled === false}>{busy ? 'Checking…' : 'Check now'}</button>}>
       {error && <p className="form-error">{error}</p>}
       {!data && !error && <div className="skeleton skeleton-sm" aria-hidden="true" />}
@@ -371,6 +436,7 @@ export default function TavilyView() {
   return (
     <section aria-label="Tavily" className="tavily">
       <StackHero status={status} />
+      <CrawlCard />
       <MonitorCard />
       <ListCard />
       <EntityLookup />

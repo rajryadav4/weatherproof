@@ -22,28 +22,29 @@ Built for the Claude × Tavily Build Day (Seattle), **Ready for Anything** track
 
 ## The Tavily stack
 
-Weatherproof uses all five Tavily capabilities, and they stack: three of them feed one briefing that Claude Opus
-writes, and the list feeds the profiles.
+Every web search and every read of a web page goes through Tavily (see `docs/tavily-audit.md` for what uses
+Tavily and what keeps its official API). The capabilities stack, and the crawler keeps the data current:
 
 ```
-  Search ──┐  real-time search + Extract for clean official page text
-  Monitor ─┼─▶  Live briefing (Claude Opus, every point cited)
-  List ────┘  open help centers
-  List ──────▶  Entity     tap a help center: a sourced profile of who runs it
-  Research              a deep, cited preparedness report for your area
+  Crawl ───┬─▶ Monitor ─┐   official pages kept current on a schedule (new posts, changed status pages)
+           └─▶ List ────┤   open help centers ──▶ Safe places map, Entity profiles
+  Search ───────────────┼─▶  Live briefing (Claude Opus, every point cited)
+  Crawl (fresh pages) ──┘
+  Research                  a deep, cited preparedness report for your area
 ```
 
 | Capability | What it does here | Code |
 |---|---|---|
+| **Crawl** | Keeps official pages current. Follows the City of Seattle alert blog, City Light, SDOT, WSDOT, the WA smoke blog and Public Health to their newest posts, re-reads status pages (City Light outages), and maps the Office of Emergency Management site. Incremental, batched Extract, per-source cadence and backoff, persisted. | `backend/app/crawler.py` |
 | **Search** | Real-time search and clean page text. 7 focused searches (advanced depth, 10 results, chunks, `max_age_hours=0`, official domains *preferred*, not forced), then **Extract** reads the top official page per topic (basic, retried with advanced). Results are scored, deduplicated and marked official; the briefing counts independent sites, not results. | `backend/app/web_search.py` |
-| **Monitor** | Watches sources and flags what changed. Extract monitors on the City of Seattle alert blog, City Light outages, SDOT closures and the WA smoke blog (hash of page text, alert quotes the new lines); search monitors on outage and closure news (new URL = alert, `max_age_hours` = cadence). First run is the baseline; a 434 refusal keeps the snapshot. Changes feed the briefing. | `backend/app/monitor.py` |
-| **List** | A current, structured list: open cooling/warming centers and shelters, and current road closures. Fixed inclusion rule, columns and cap; 5 search angles plus the list pages read in full; Claude pulls rows that each cite a source; rows merged by identity; says how it stopped and what it likely missed. | `backend/app/lists.py` |
+| **Monitor** | Watches sources and flags what changed: the crawler's new and changed official pages, plus search monitors on outage, closure, smoke/heat and shelter news (new URL = alert, `max_age_hours` = cadence). First run is the baseline; a 434 refusal keeps the snapshot. Changes feed the briefing. | `backend/app/monitor.py` |
+| **List** | A current, structured list: open cooling/warming centers and shelters, and current road closures. Fixed inclusion rule, columns and cap; crawled official pages first, then 5 search angles and the list pages read in full; Claude pulls rows that each cite a source; rows merged by identity and geocoded onto the Safe places map; rebuilt in the background; says how it stopped and what it likely missed. | `backend/app/lists.py` |
 | **Entity** | Profiles a person or organization. Identifies first (name + its own domain must agree, otherwise returns the candidates), then extracts the entity's own pages and fills each field with a source. Empty stays empty. | `backend/app/entity.py` |
 | **Research** | Deep, cited research. Tavily `research()` (`mini`, or `pro` for multi-agent) with the place, official-sources-first direction and the alerts already active, so it builds on what we know. | `backend/app/research.py` |
 
-Endpoints: `GET /api/tavily/status`, `GET /api/monitor`, `POST /api/monitor/run`, `GET /api/lists/{help-centers|road-closures}`,
+Endpoints: `GET /api/tavily/status`, `GET /api/crawl`, `POST /api/crawl/run`, `GET /api/help-centers/live`, `GET /api/monitor`, `POST /api/monitor/run`, `GET /api/lists/{help-centers|road-closures}`,
 `POST /api/entity`, `POST /api/research`, `GET /api/research/{id}`. In the app, the **Tavily** tab shows all five, and
-the briefing shows which capabilities fed it.
+the briefing shows which capabilities fed it. Check the Claude path with `backend/scripts/check_llm.py`.
 
 ## How the briefing works
 

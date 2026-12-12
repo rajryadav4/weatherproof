@@ -1,8 +1,9 @@
 """Live city briefing: official alerts + a stack of Tavily capabilities, written up by Claude Opus.
 
 The free feeds (NWS, USGS, FEMA, NOAA, NASA) cover weather and disasters, but not power outages, road
-closures or which cooling centers are open today. The briefing stacks three Tavily capabilities on top:
+closures or which cooling centers are open today. The briefing stacks four Tavily capabilities on top:
 
+  Crawl    crawler.py     official pages kept current on a schedule (City alerts, City Light, SDOT, WSDOT, smoke)
   Search   web_search.py  real-time search on each topic, then Extract for clean text from official pages
   Monitor  monitor.py     what changed on watched official pages and searches since the last check
   List     lists.py       the current list of open help centers (if one was built in the last hour)
@@ -23,7 +24,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config, lists, llm, monitor
+from . import config, crawler, lists, llm, monitor
 from .llm import DEFAULT_MODEL, MODEL, _opus  # noqa: F401 - re-exported
 from .tavily_client import tavily_key  # noqa: F401 - re-exported for the status endpoint
 from .web_search import run as web_search
@@ -41,7 +42,8 @@ power outages, road closures, and where to get help.
 
 You get numbered sources:
 - official_alert, official_911, official_outlook: government feeds.
-- official_web: pages from agencies and utilities, often with the page text read in full.
+- official_web: pages from agencies and utilities, often with the page text read in full. Crawled pages show
+  when they were published or last changed: prefer the newest, and do not present an old post as current.
 - web: other web results, usually news. Each web source shows its site.
 - changed: something a watched official page or search showed that is new since the last check.
 - help_center: a row from the current list of cooling centers, warming centers and shelters.
@@ -84,7 +86,7 @@ _cache: dict[tuple, tuple[float, dict]] = {}
 
 
 def number_sources(official: dict, outlook: dict, web: list[dict], changes: list[dict] | None = None,
-                   help_rows: list[dict] | None = None) -> list[dict]:
+                   help_rows: list[dict] | None = None, crawled: list[dict] | None = None) -> list[dict]:
     """Give every piece of evidence an id Claude can cite."""
     sources: list[dict] = []
 
@@ -109,7 +111,14 @@ def number_sources(official: dict, outlook: dict, web: list[dict], changes: list
     for r in (help_rows or [])[:10]:
         text = "; ".join(f"{k}: {r[k]}" for k in ("kind", "address", "hours", "description") if r.get(k))
         add("help_center", r["name"], r.get("source") or r.get("website"), text[:500], topic="where_to_get_help")
+    crawled_urls = set()
+    for p in (crawled or [])[:10]:
+        crawled_urls.add(p["url"])
+        add("official_web", p["title"], p["url"], p["text"][:1500], p.get("published") or p.get("last_changed"),
+            topic=", ".join(p.get("topics", [])[:2]), site=p.get("site"))
     for r in web:
+        if r["url"] in crawled_urls:
+            continue
         add("official_web" if r.get("official") else "web", r["title"], r["url"], r["content"], r.get("published"),
             topic=r.get("topic"), site=r.get("domain"))
     return sources
@@ -140,10 +149,21 @@ def ask_claude(sources: list[dict], lat: float, lng: float) -> Briefing:
     return llm.parse(SYSTEM, prompt, Briefing)
 
 
-def stack(web: list[dict], changes: list[dict], help_rows: list[dict]) -> list[dict]:
+def crawled_pages() -> list[dict]:
+    """The two freshest crawled official pages per topic from the last three days, without duplicates."""
+    out: dict[str, dict] = {}
+    for topic in TOPIC_LABELS:
+        for p in crawler.fresh_pages(topic, days=3, limit=2):
+            out.setdefault(p["url"], p)
+    return list(out.values())
+
+
+def stack(web: list[dict], changes: list[dict], help_rows: list[dict], crawled: list[dict] | None = None) -> list[dict]:
     """Which Tavily capabilities fed this briefing, for the app to show."""
     read = sum(1 for r in web if r.get("read"))
+    crawled = crawled or []
     return [
+        {"capability": "crawl", "used": bool(crawled), "detail": f"{len(crawled)} fresh official pages from the crawler"},
         {"capability": "search", "used": bool(web), "detail": f"{len(web)} web results, {read} official pages read in full"},
         {"capability": "monitor", "used": bool(changes), "detail": f"{len(changes)} changes on watched sources"},
         {"capability": "list", "used": bool(help_rows), "detail": f"{len(help_rows)} help centers from the current list"},
@@ -160,10 +180,11 @@ async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
     web, note = await web_search()
     changes = monitor.recent_changes(hours=24)
     help_rows = lists.cached_rows("help-centers")
-    sources = number_sources(official, outlook, web, changes, help_rows)
+    crawled = crawled_pages()
+    sources = number_sources(official, outlook, web, changes, help_rows, crawled)
     briefing = await asyncio.to_thread(ask_claude, sources, lat, lng)
     result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": bool(web) or note is None,
-              "webEvidence": summarize_web(web), "stack": stack(web, changes, help_rows), "note": note,
+              "webEvidence": summarize_web(web), "stack": stack(web, changes, help_rows, crawled), "note": note,
               "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "cached": False,
               "disclaimer": "AI summary of official alerts and news. Follow official instructions and call 911 "
                             "in an emergency."}

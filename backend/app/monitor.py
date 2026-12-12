@@ -14,6 +14,10 @@ Follows the tavily-monitor skill:
 
 Each monitor keeps monitor.json and snapshot.json under backend_data()/monitors/{id}/, so a restart keeps the
 baseline. Recent changes feed the live briefing (briefing.py).
+
+Official pages are watched by the crawler (crawler.py), which follows each index to its new posts and reads them
+in full; its new and changed pages are reported here too, so "what changed" is one list. The search monitors
+below catch what no crawled site publishes (news, other agencies).
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from . import config, tavily_client
+from . import config, crawler, tavily_client
 
 log = logging.getLogger("weatherproof.monitor")
 
@@ -57,18 +61,6 @@ class Monitor:
 
 
 MONITORS: list[Monitor] = [
-    Monitor("Seattle emergency alert posts", "extract", "storms_heat",
-            "A new post or notice appears on the City of Seattle emergency alert blog.",
-            urls=("https://alert.seattle.gov/",)),
-    Monitor("City Light outage page", "extract", "outages",
-            "The Seattle City Light outage page changes what it says about outages.",
-            urls=("https://www.seattle.gov/city-light/outages",)),
-    Monitor("SDOT road closure posts", "extract", "road_closures",
-            "A new road closure post appears on the SDOT blog.",
-            urls=("https://sdotblog.seattle.gov/tag/road-closures/",)),
-    Monitor("Washington smoke blog", "extract", "wildfire_smoke",
-            "The Washington Smoke Information blog posts a new smoke or air quality update.",
-            urls=("https://wasmoke.blogspot.com/",)),
     Monitor("Seattle power outage news", "search", "outages",
             "A news or agency page about a Seattle-area power outage appears that was not there last check.",
             query="Seattle power outage Seattle City Light Puget Sound Energy",
@@ -76,6 +68,13 @@ MONITORS: list[Monitor] = [
     Monitor("Seattle road closure news", "search", "road_closures",
             "A news or agency page about a Seattle road closure appears that was not there last check.",
             query="Seattle road closure SDOT WSDOT", domains=("seattle.gov", "wsdot.wa.gov")),
+    Monitor("Seattle smoke and heat news", "search", "wildfire_smoke",
+            "A news or agency page about Seattle-area smoke, heat or air quality appears that was not there last check.",
+            query="Seattle air quality smoke heat advisory", domains=("seattle.gov", "kingcounty.gov", "pscleanair.gov")),
+    Monitor("Seattle shelter and help news", "search", "where_to_get_help",
+            "A page about a Seattle-area cooling center, warming center or shelter opening appears.",
+            query="Seattle cooling center warming center shelter open", news=False,
+            domains=("seattle.gov", "kingcounty.gov", "kcrha.org")),
 ]
 
 _state: dict[str, dict] = {}   # monitor id -> {"snapshot": {...}, "changes": [...], "status": ..., "error": ...}
@@ -219,12 +218,19 @@ async def run_all() -> dict:
     return {"changes": [c for batch in found for c in batch]}
 
 
+def crawl_changes(hours: float) -> list[dict]:
+    """The crawler's new and changed official pages, in the same shape as monitor changes."""
+    return [{"url": e["url"], "title": e["title"], "excerpt": e.get("excerpt", ""), "at": e["at"],
+             "monitor": e["sourceName"], "monitorId": e["source"], "topic": (e.get("topics") or ["storms_heat"])[0],
+             "site": e["site"], "kind": "crawl"} for e in crawler.recent_events(hours)]
+
+
 def recent_changes(hours: float = 24) -> list[dict]:
-    """Changes across all monitors in the last `hours`, newest first. Reads saved snapshots after a restart."""
+    """Changes across all monitors and the crawler in the last `hours`, newest first. Survives a restart."""
     if config.offline():
         return []
     cutoff = (utcnow() - timedelta(hours=hours)).isoformat(timespec="seconds")
-    out = [c for m in MONITORS for c in _load(m)["changes"] if c["at"] >= cutoff]
+    out = [c for m in MONITORS for c in _load(m)["changes"] if c["at"] >= cutoff] + crawl_changes(hours)
     return sorted(out, key=lambda c: c["at"], reverse=True)
 
 

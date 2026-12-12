@@ -1,6 +1,9 @@
 """The Tavily capabilities, each as an endpoint, plus how they stack.
 
   GET  /api/tavily/status           which capabilities are on, and where each one feeds another
+  GET  /api/crawl                    Crawl: official sources, pages kept, freshest pages, new and changed pages
+  POST /api/crawl/run                Crawl: run every source now (or ?source=id)
+  GET  /api/help-centers/live        List rows with coordinates, for the Safe places map (no build triggered)
   GET  /api/monitor                  Monitor: watched sources, last run, what changed
   POST /api/monitor/run              Monitor: check every watched source now
   GET  /api/lists/{slug}             List: a current, structured, deduplicated list (help-centers, road-closures)
@@ -17,12 +20,18 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from .. import entity, lists, llm, monitor, research, tavily_client
+from fastapi import Query
+
+from .. import crawler, entity, lists, llm, monitor, research, tavily_client
 from .alerts import Location, active_alerts
 
 router = APIRouter(tags=["tavily"])
 
 CAPABILITIES = [
+    {"capability": "crawl", "label": "Crawl", "what": "Keeps official pages current on a schedule",
+     "here": "Follows the City of Seattle alert blog, City Light, SDOT, WSDOT, the WA smoke blog and Public Health "
+             "to their newest posts, maps the Office of Emergency Management site, and re-reads status pages.",
+     "feeds": ["briefing", "monitor", "list"]},
     {"capability": "search", "label": "Search", "what": "Real-time search and clean page text",
      "here": "Seven focused searches feed the live briefing; Extract reads the top official page per topic.",
      "feeds": ["briefing"]},
@@ -53,7 +62,36 @@ def _tavily_errors(exc: Exception) -> HTTPException:
 def tavily_status() -> dict:
     return {"enabled": tavily_client.off_reason() is None, "note": tavily_client.off_reason(), "model": llm.MODEL,
             "capabilities": CAPABILITIES,
-            "stack": "Search + Monitor + List feed one briefing written by Claude; List rows open Entity profiles."}
+            "stack": "Crawl + Search + Monitor + List feed one briefing written by Claude; Crawl feeds Monitor and "
+                     "List; List rows open Entity profiles and go on the Safe places map."}
+
+
+@router.get("/crawl")
+def crawl_status(response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    return crawler.status()
+
+
+@router.post("/crawl/run")
+async def crawl_run(source: str | None = Query(None, description="One source id; all sources when left out")) -> dict:
+    if source and source not in crawler.BY_ID:
+        raise HTTPException(status_code=404, detail=f"Unknown source {source}")
+    try:
+        events = await crawler.run_due(force=True, only=[source] if source else None)
+    except Exception as exc:  # noqa: BLE001
+        raise _tavily_errors(exc) from exc
+    return {**crawler.status(), "newEvents": events}
+
+
+@router.get("/help-centers/live")
+def live_help_centers(response: Response) -> dict:
+    """The current help-centers list with coordinates, as last built (the background refresher keeps it fresh)."""
+    response.headers["Cache-Control"] = "no-store"
+    built = lists.cached("help-centers")
+    if not built:
+        return {"rows": [], "asOf": None, "note": "Not built yet: open the Tavily tab and build the help-centers list."}
+    return {"rows": [r for r in built["rows"] if "lat" in r], "unmapped": sum(1 for r in built["rows"] if "lat" not in r),
+            "asOf": built["asOf"], "inclusion": built["inclusion"], "note": None}
 
 
 @router.get("/monitor")

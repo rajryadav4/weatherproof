@@ -60,8 +60,9 @@ def test_max_age_hours_follows_cadence():
 
 def test_monitor_ids_change_with_definition():
     m = monitor.MONITORS[0]
-    other = monitor.Monitor(m.name, m.kind, m.topic, m.alert_when, urls=("https://example.org/",))
-    assert m.id != other.id and m.id.startswith("seattle-emergency-alert-posts-")
+    other = monitor.Monitor(m.name, m.kind, m.topic, m.alert_when, query="another query")
+    assert m.id != other.id and m.id.startswith("seattle-power-outage-news-")
+    assert all(m.kind == "search" for m in monitor.MONITORS)   # official pages are the crawler's job now
 
 
 def test_search_diff_baseline_then_new_urls():
@@ -221,9 +222,9 @@ def test_research_start_reuses_and_polls(fake):
 
 # ---- endpoints -------------------------------------------------------------
 
-def test_status_lists_five_capabilities():
+def test_status_lists_all_capabilities():
     body = TestClient(app).get("/api/tavily/status").json()
-    assert [c["capability"] for c in body["capabilities"]] == ["search", "monitor", "list", "entity", "research"]
+    assert [c["capability"] for c in body["capabilities"]] == ["crawl", "search", "monitor", "list", "entity", "research"]
     assert body["model"].startswith("claude-opus-")
 
 

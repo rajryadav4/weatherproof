@@ -9,6 +9,7 @@ import { KIND_COLOR, KIND_LABEL, kindColor } from '../../lib/hazards';
 import type { LatLng } from '../../lib/geo';
 import LocationBar from '../LocationBar';
 import More from '../More';
+import LiveHelpCenters from './LiveHelpCenters';
 import OfflineKit from './OfflineKit';
 import { Icon } from '../ui';
 
@@ -69,6 +70,8 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
         </ul>
         {nearest.places.length > 0 && <More label="About the distances"><p className="hint">Straight-line distance. “Route” compares safe routes in Directions.</p></More>}
       </div>
+
+      <LiveHelpCenters onRoute={onRoute} />
 
       {!areas.unavailable && location && (
         <div className="section">

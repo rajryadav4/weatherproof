@@ -29,3 +29,4 @@ frontend/.env.local
 
 # Tavily Monitor baselines (runtime state)
 data/backend/monitors/
+data/backend/crawl/
