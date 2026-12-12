@@ -44,6 +44,13 @@ And everywhere:
   monitors find something new (while the app is open, including in a background tab).
 - **Six languages.** Briefings, Ask, help centers, plans and voice in English, Español, 中文, Tiếng Việt, Soomaali and
   Tagalog, Seattle's most-spoken languages.
+- **An event near you starts its simulation.** When a live alert covers you (earthquake, flood, storm, smoke, heat...)
+  or a fire or hazmat 911 call is near you, the app notifies you and shows "Happening near you" with a 10-second
+  countdown, then opens the simulator with that event (`simulator.html#h=...&live=1`): the real epicenter or call
+  location and size, you as the starting point, the danger zone and your safest way out. "Not now" stops it; auto-start
+  can be turned off on the Tavily tab, where "Test an event near me" runs a pretend earthquake through the same path
+  (marked TEST). The backend attaches the scenario hint (`app/simulation/from_event.py`); your location never leaves
+  the browser.
 
 ---
 

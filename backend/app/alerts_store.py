@@ -39,6 +39,7 @@ from shapely.geometry import MultiPolygon, Point, Polygon, box, mapping, shape
 
 from . import alerts_sources as src
 from . import config, events
+from .simulation import from_event
 from .geo import haversine
 
 log = logging.getLogger("weatherproof.alerts")
@@ -488,8 +489,10 @@ class AlertStore:
                 c = self.calls[cid]
                 if c.get("hidden") or c.get("lat") is None or c["call_time"] < now - timedelta(hours=INCIDENT_HOURS):
                     continue
+                sim = from_event.for_incident(c)
                 events.publish("incident", {"id": cid, "type": c.get("call_type"), "lat": c["lat"], "lng": c["lng"],
-                                            "time": _iso(c["call_time"]), "source": "Seattle Fire 911"})
+                                            "time": _iso(c["call_time"]), "source": "Seattle Fire 911",
+                                            "hazard": sim["hazard"] if sim else None, "simulate": sim})
                 counts["calls"] += 1
         return counts
 
@@ -515,7 +518,8 @@ class AlertStore:
         return {"id": a["id"], "source": a["source"], "event": a.get("event"), "headline": a.get("headline"),
                 "severity": a.get("severity"), "urgency": a.get("urgency"), "sender": a.get("sender"),
                 "bbox": bbox, "ended": ended, "reason": a.get("end_reason") if ended else None,
-                "expires": _iso(end_time(a))}
+                "expires": _iso(end_time(a)), "hazard": a.get("hazard"),
+                "simulate": None if ended else from_event.for_alert(a)}
 
     async def refresh_feed(self, client, name: str) -> dict:
         """Fetch, parse and store one feed, then save the snapshot. -> summary. Raises on failure."""

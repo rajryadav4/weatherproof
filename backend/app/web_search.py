@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path  # noqa: F401 - tests patch Path.home through this module
 from urllib.parse import urlsplit, urlunsplit
@@ -108,8 +109,14 @@ def search_params(s: TopicSearch) -> dict:
     return params
 
 
+# Test and staging copies of agency sites (e.g. test-qa.seattle.gov) are not the agency speaking.
+_NOT_LIVE = re.compile(r"(^|[.-])(test|qa|uat|dev|staging|stage|sandbox|preview)([.-]|\d|$)")
+
+
 def is_official(url: str) -> bool:
     host = domain(url)
+    if _NOT_LIVE.search(host.split(".", 1)[0] if "." in host else host):
+        return False
     return any(host == d or host.endswith("." + d) for d in ALL_OFFICIAL)
 
 

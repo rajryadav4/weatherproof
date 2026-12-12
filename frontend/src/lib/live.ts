@@ -3,11 +3,18 @@
 
 export type LiveKind = 'alert' | 'incident' | 'page' | 'news' | 'list';
 
+/** How to simulate a real event (backend/app/simulation/from_event.py). "user": an area alert, placed where you are. */
+export interface SimHint { hazard: string; at: 'point' | 'user'; lat?: number; lng?: number; size?: number; realSize?: number }
+
 export interface AlertData {
   id: number; source: string; event: string | null; headline: string | null; severity: string | null; urgency: string | null;
   sender: string | null; bbox: [number, number, number, number] | null; ended: boolean; reason: string | null; expires: string | null;
+  hazard?: string | null; simulate?: SimHint | null; demo?: boolean;
 }
-export interface IncidentData { id: string; type: string | null; lat: number; lng: number; time: string; source: string }
+export interface IncidentData {
+  id: string; type: string | null; lat: number; lng: number; time: string; source: string;
+  hazard?: string | null; simulate?: SimHint | null; demo?: boolean;
+}
 export interface PageData { type: 'new' | 'changed'; url: string; title: string; excerpt: string; sourceName: string; topics: string[]; site: string; published: string | null }
 export interface NewsData { url: string; title: string; excerpt: string; monitor: string; topic: string; site: string }
 export interface ListData { slug: string; title: string; rows: number; mapped: number; asOf: string }
@@ -79,4 +86,43 @@ export function describe(ev: LiveEvent): string {
 /** The link to open for an event, if any. */
 export function linkOf(ev: LiveEvent): string | null {
   return ev.kind === 'page' || ev.kind === 'news' ? ev.data.url : null;
+}
+
+// ---------------------------------------------------------------- an event happening: notify and simulate
+
+/** The simulator's data region (routers/simulate.py: the Seattle box plus about 10 km). */
+export const SIM_REGION = { s: 47.48 - 0.09, n: 47.75 + 0.09, w: -122.46 - 0.13, e: -122.22 + 0.13 };
+export const inSimRegion = (p: Here) => p.lat >= SIM_REGION.s && p.lat <= SIM_REGION.n && p.lng >= SIM_REGION.w && p.lng <= SIM_REGION.e;
+
+export interface SimScenario { hazard: string; origin: Here; event: Here; size?: number }
+
+/** The simulation for a real event and where you are, or null when it can't be simulated here. */
+export function simScenario(ev: LiveEvent, here: Here | null): SimScenario | null {
+  if (!here || (ev.kind !== 'alert' && ev.kind !== 'incident')) return null;
+  const hint = ev.data.simulate;
+  if (!hint || (ev.kind === 'alert' && ev.data.ended)) return null;
+  const event = hint.at === 'user' ? here : hint.lat != null && hint.lng != null ? { lat: hint.lat, lng: hint.lng } : null;
+  if (!event || !inSimRegion(here) || !inSimRegion(event)) return null;
+  return { hazard: hint.hazard, origin: here, event, size: hint.size };
+}
+
+/** An event happening to you: a new alert that covers you, or a fire or hazmat 911 call near you, that can be simulated. */
+export function isHappeningToYou(ev: LiveEvent, here: Here | null): boolean {
+  if (!simScenario(ev, here)) return false;
+  return ev.kind === 'alert' ? alertCovers(ev.data, here) : isRelevant(ev, here);
+}
+
+const fix = (n: number) => n.toFixed(5).replace(/\.?0+$/, '');
+
+/** The simulator link that starts this scenario right away (simulator/scenario.ts decodes it; `live` marks a real event). */
+export function simulatorHash(sc: SimScenario, title: string, test = false): string {
+  const q = new URLSearchParams();
+  q.set('h', sc.hazard);
+  q.set('o', `${fix(sc.origin.lat)},${fix(sc.origin.lng)}`);
+  q.set('e', `${fix(sc.event.lat)},${fix(sc.event.lng)}`);
+  if (sc.size != null) q.set('s', String(sc.size));
+  q.set('m', 'walk');
+  q.set('live', test ? 'test' : '1');
+  q.set('t', title.slice(0, 120));
+  return q.toString().replace(/%2C/gi, ',');
 }

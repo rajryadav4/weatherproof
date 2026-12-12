@@ -43,3 +43,17 @@ self.addEventListener('fetch', (event) => {
           .catch(() => caches.match(req).then((hit) => hit || Response.error())),
   );
 });
+
+// A notification about an event happening near you (src/lib/liveStore.ts notifyEvent): a click opens its simulation,
+// in the app's open tab if there is one, else in a new window.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = event.notification.data && event.notification.data.url;
+  if (!url) return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const tab = list.find((c) => new URL(c.url).origin === self.location.origin && 'navigate' in c);
+      return tab ? tab.focus().then(() => tab.navigate(url)) : self.clients.openWindow(url);
+    }),
+  );
+});

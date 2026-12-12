@@ -27,8 +27,9 @@ import { useOverlays } from './hooks/useOverlays';
 import { useSurvival } from './hooks/useSurvival';
 import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts } from './lib/danger';
-import { describe, isRelevant, isUrgent, linkOf } from './lib/live';
-import { notify, onLiveEvent, startLive } from './lib/liveStore';
+import { describe, isHappeningToYou, isRelevant, isUrgent, linkOf, simScenario, simulatorHash } from './lib/live';
+import { autoSimulate, notify, notifyEvent, onLiveEvent, startLive } from './lib/liveStore';
+import EventAlarm, { type Alarm } from './components/EventAlarm';
 import { DEMO_START, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
@@ -105,9 +106,29 @@ export default function App() {
   useEffect(() => { startLive(); }, []);
   const hereRef = useRef(userLocation);
   hereRef.current = userLocation;
+  const [alarm, setAlarm] = useState<Alarm | null>(null);
   useEffect(() => onLiveEvent((ev) => {
-    const here = hereRef.current;
+    // A test event without a location set uses the demo start point (the Test button says so).
+    const isTest = (ev.kind === 'alert' || ev.kind === 'incident') && Boolean(ev.data.demo);
+    const here = hereRef.current ?? (isTest ? DEMO_START : null);
     if (ev.kind === 'alert') window.dispatchEvent(new Event(ALERTS_REFRESH));
+    // An event happening to you: notify, and start its simulation from where you are.
+    if ((ev.kind === 'alert' || ev.kind === 'incident') && isHappeningToYou(ev, here)) {
+      const sc = simScenario(ev, here)!;
+      const title = ev.kind === 'alert' ? (ev.data.headline || ev.data.event || 'Official alert') : `${ev.data.type ?? 'Emergency'} near you`;
+      const demo = Boolean(ev.data.demo);
+      const url = `${import.meta.env.BASE_URL}simulator.html#${simulatorHash(sc, title, demo)}`;
+      const body = ev.kind === 'alert'
+        ? `${ev.data.sender ? `${ev.data.sender}. ` : ''}Tap to see the danger zone and your safest way out.`
+        : 'Seattle Fire 911 dispatch nearby. Tap to see the danger zone and your safest way out.';
+      void notifyEvent(`${demo && !/^TEST\b/i.test(title) ? 'TEST: ' : ''}${title}`, body, `event-${ev.kind}-${ev.data.id}`, url);
+      const detail = ev.kind === 'alert'
+        ? [ev.data.sender ?? 'Official alert', ev.data.severity && ev.data.severity !== 'Unknown' && `${ev.data.severity} severity`,
+          ev.data.expires && `until ${new Date(ev.data.expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`].filter(Boolean).join(' · ')
+        : `Seattle Fire 911 dispatch · ${ev.data.type ?? 'emergency'}`;
+      setAlarm({ id: ev.id, title, body: detail, url, demo, auto: autoSimulate() });
+      return;
+    }
     if (isUrgent(ev, here)) notify('Weatherproof alert', describe(ev), `alert-${ev.id}`);
     if (!isRelevant(ev, here)) return;
     const link = linkOf(ev);
@@ -261,6 +282,7 @@ export default function App() {
             <PickBanner label={pickLabel} onCancel={cancelPick} />
             <HelpSheet open={helpOpen} onClose={closeHelp} onSafePlace={() => setView('places')} />
             <Toast toast={toast} onClose={closeToast} />
+            {alarm && <EventAlarm alarm={alarm} onClose={() => setAlarm(null)} />}
           </div>
         </AppContext.Provider>
       )}

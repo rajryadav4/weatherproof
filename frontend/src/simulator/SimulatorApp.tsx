@@ -36,6 +36,12 @@ function shareUrl(s: Scenario, play = false) {
 
 export default function SimulatorApp() {
   const initial = useMemo(() => decodeScenario(location.hash), []);
+  // Opened from a live event (the app's "happening near you" notification): say which real event this simulates.
+  const [liveEvent, setLiveEvent] = useState(() => {
+    const q = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const live = q.get('live');
+    return live === '1' || live === 'test' ? { title: q.get('t') || 'a live event', test: live === 'test' } : null;
+  });
   const [scenario, setScenario] = useState<Scenario>(initial?.scenario ?? defaultScenario('earthquake'));
   const [result, setResult] = useState<SimResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -217,6 +223,15 @@ export default function SimulatorApp() {
           </button>
         </nav>
       </header>
+
+      {liveEvent && (
+        <div className="sim-live" role="status">
+          <span className="dot" aria-hidden="true" />
+          <span><strong>{liveEvent.test ? 'Simulating a TEST event (not real):' : 'Simulating a real event:'}</strong> {liveEvent.title}. This models what could happen where you are, using the
+            event's reported place and size. Follow official instructions and call 911 in an emergency.</span>
+          <button type="button" className="sim-link" onClick={() => setLiveEvent(null)} aria-label="Hide">×</button>
+        </div>
+      )}
 
       {clock !== null && stage === 'spreading' && (
         <div className="sim-clock" aria-live="off"><span>{fmtT(clock)}</span> simulated time</div>

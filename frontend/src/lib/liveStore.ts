@@ -37,6 +37,12 @@ export function startLive() {
   }
 }
 
+/** Run an event through the app as if it had arrived on the stream (the "Test an event" button). Never sent anywhere. */
+export function injectLocal(ev: LiveEvent) {
+  set({ events: [ev, ...state.events].slice(0, KEEP) });
+  handlers.forEach((h) => h(ev));
+}
+
 export function stopLive() {
   source?.close();
   source = null;
@@ -66,6 +72,27 @@ export async function askNotify(): Promise<boolean> {
   if (!notifySupported()) return false;
   if (Notification.permission === 'granted') return true;
   return (await Notification.requestPermission()) === 'granted';
+}
+
+/** Ask for "start the simulation automatically" (on unless turned off). */
+const AUTO_KEY = 'wp:autoSimulate';
+export const autoSimulate = () => { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } };
+export const setAutoSimulate = (on: boolean) => { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* private mode */ } };
+
+/** A system notification that opens `url` when clicked: through the service worker when there is one (it works while the
+ *  tab is in the background and can open a window), else a page notification. Shown whether or not the tab is visible. */
+export async function notifyEvent(title: string, body: string, tag: string, url: string): Promise<boolean> {
+  if (!notifyAllowed()) return false;
+  const options: NotificationOptions & { renotify?: boolean; requireInteraction?: boolean } = {
+    body, tag, data: { url }, requireInteraction: true, renotify: true, icon: `${import.meta.env.BASE_URL}icons/icon-192.png`,
+  };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (reg) { await reg.showNotification(title, options); return true; }
+    const n = new Notification(title, options);
+    n.onclick = () => { window.focus(); location.assign(url); n.close(); };
+    return true;
+  } catch { return false; }
 }
 
 export function notify(title: string, body: string, tag: string) {
