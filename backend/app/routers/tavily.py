@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from fastapi import Query
 
-from .. import crawler, entity, factcheck, lists, llm, monitor, research, tavily_client, tavily_extras
+from .. import crawler, entity, factcheck, guard, lists, llm, monitor, research, tavily_client, tavily_extras
 from .alerts import Location, active_alerts
 
 router = APIRouter(tags=["tavily"])
@@ -53,6 +53,13 @@ CAPABILITIES = [
      "here": "A cited preparedness report for your area: earthquake, heat, smoke, outages, floods, snow.",
      "feeds": []},
 ]
+
+
+async def _off_topic(text: str, kind: guard.Kind) -> dict | None:
+    """The topic guard for free text, before any Tavily call: a refusal for off-topic text, else None.
+    Emergencies are never refused here (the Tavily modes do not answer them; Ask does)."""
+    verdict = await guard.check(text, kind)
+    return guard.refusal(verdict) if verdict.refused else None
 
 
 def _tavily_errors(exc: Exception) -> HTTPException:
@@ -130,6 +137,8 @@ class EntityQuery(BaseModel):
 
 @router.post("/entity")
 async def get_entity(body: EntityQuery) -> dict:
+    if refused := await _off_topic(f"{body.name} {body.hint}".strip(), "entity"):
+        return refused
     try:
         return await entity.profile(body.name, body.hint, body.website)
     except Exception as exc:  # noqa: BLE001
@@ -144,6 +153,8 @@ class RumorQuery(BaseModel):
 
 @router.post("/rumor-check")
 async def rumor_check(body: RumorQuery) -> dict:
+    if refused := await _off_topic(body.claim, "rumor"):
+        return refused
     alerts, area = [], ""
     if body.lat is not None and body.lng is not None:
         alerts = active_alerts(Location(lat=body.lat, lng=body.lng), Response()).get("alerts", [])
@@ -179,6 +190,8 @@ def research_topics() -> dict:
 async def start_research(body: ResearchQuery) -> dict:
     if body.question is not None:
         question = body.question.strip()
+        if refused := await _off_topic(question, "research"):
+            return refused
         if "seattle" not in question.lower():
             question += " Focus on Seattle, Washington."
         try:

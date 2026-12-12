@@ -14,7 +14,7 @@ import time
 
 from fastapi import Response
 
-from . import ai, briefing, config, geodata
+from . import ai, briefing, config, geodata, guard
 
 MODEL = os.environ.get("ASSISTANT_MODEL", briefing.MODEL)
 EFFORT = os.environ.get("ASSISTANT_EFFORT", "low")
@@ -22,7 +22,7 @@ MAX_HISTORY = 12
 
 SYSTEM = """You are Weatherproof, a calm, practical assistant for people in Seattle. You help with storms and heat,
 wildfire and smoke, power outages, road closures, earthquakes, floods and other emergencies, and where to get help.
-You can also answer general questions.
+You answer only questions about those topics and about this app.
 
 Use your tools instead of guessing. For any question about hazards, alerts, safety, weather, outages or closures,
 check the official datasets FIRST, then add the web:
@@ -32,7 +32,7 @@ check the official datasets FIRST, then add the web:
   lahar), its exposure scores and elevation.
 - get_web_monitor for outage, closure, smoke and warning reports the web monitors found since they started.
 - find_safe_places for shelters, hospitals, emergency hubs and high ground.
-- web_search for anything current: outages, closures, news, open cooling or warming centers, or general facts.
+- web_search for anything current: outages, closures, news, open cooling or warming centers, or facts on these topics.
 - read_page to read a search result in full when the snippet is not enough.
 - navigate_to when the person wants to go somewhere, or when they are in danger and need a safe place. Pick the place
   with find_safe_places first, then call navigate_to with its exact name and coordinates. The app then shows a walking
@@ -42,7 +42,7 @@ Rules:
 - In danger, say "call 911" first, then the one most useful action.
 - Official alerts outrank news. Say where a fact came from (agency or website). Never invent places, numbers or times.
 - Keep answers short: 2 to 5 sentences, or a short list. Plain words, no markdown headings or tables.
-  Your reply may be read aloud."""
+  Your reply may be read aloud.""" + guard.SCOPE_RULES
 
 
 class AssistantUnavailable(RuntimeError):
@@ -212,7 +212,27 @@ def _tools(lat: float | None, lng: float | None, actions: list[dict], sources: l
 
 
 async def ask(message: str, history: list[dict], lat: float | None, lng: float | None, lang: str | None = None) -> dict:
-    """One assistant turn. `history` is [{role, text}] from the app; only text goes back to Claude."""
+    """One assistant turn. `history` is [{role, text}] from the app; only text goes back to Claude.
+
+    The topic guard runs first: an off-topic message is refused before any tool (or Tavily credit) is used, and an
+    emergency is never refused and always starts with "call 911"."""
+    verdict = await guard.check(message, "question", history)
+    if verdict.refused:
+        return {**guard.refusal(verdict, lang), "actions": [], "sources": [], "model": MODEL}
+    emergency = verdict.label == "emergency"
+    try:
+        result = await _run(message, history, lat, lng, lang)
+    except AssistantUnavailable:
+        if not emergency:
+            raise
+        result = {"reply": "", "actions": [], "sources": [], "model": MODEL}
+    if emergency:
+        result["reply"] = guard.emergency_first(result["reply"], lang)
+    return {**result, "refused": False, "reason": verdict.reason}
+
+
+async def _run(message: str, history: list[dict], lat: float | None, lng: float | None, lang: str | None) -> dict:
+    """Claude with tools, until it answers."""
     import anthropic
 
     if config.offline():

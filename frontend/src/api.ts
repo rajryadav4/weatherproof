@@ -8,6 +8,9 @@
 import { useSyncExternalStore } from 'react';
 import type { FeatureCollection, Geometry, LineString, Point, Polygon } from 'geojson';
 import { fetchWithTimeout } from './lib/format';
+import type { Refusal } from './lib/refusal';
+
+export { isRefusal, type Refusal } from './lib/refusal';
 
 export const API_BASE = String(import.meta.env.VITE_API_BASE || 'http://localhost:8000').replace(/\/+$/, '');
 
@@ -496,7 +499,11 @@ export interface ResearchResult {
 export interface AskTurn { role: 'user' | 'assistant'; text: string }
 export interface AskBody { message: string; history: AskTurn[]; lat?: number; lng?: number; lang?: string }
 export interface NavigateAction { type: 'navigate'; name: string; lat: number; lng: number; reason: string }
-export interface AskReply { reply: string; actions: NavigateAction[]; sources: { title: string; url: string }[]; model: string }
+export interface AskReply {
+  reply: string; actions: NavigateAction[]; sources: { title: string; url: string }[]; model: string;
+  /** Set by the topic guard: an off-topic question gets a refusal with example questions instead of an answer. */
+  refused?: boolean; reason?: string; examples?: string[];
+}
 
 // ---- Tavily Research and Monitor ----
 export type ResearchState = ResearchResult;
@@ -536,9 +543,9 @@ export const api = {
   monitor: (signal?: AbortSignal) => get<MonitorStatus>('/api/monitor', signal),
   monitorRun: () => post<MonitorStatus>('/api/monitor/run', {}),
   list: (slug: ListSlug, refresh = false, signal?: AbortSignal) => get<TavilyList>(`/api/lists/${slug}${refresh ? '?refresh=true' : ''}`, signal),
-  entity: (body: { name: string; hint?: string; website?: string }, signal?: AbortSignal) => post<EntityProfile>('/api/entity', body, signal),
+  entity: (body: { name: string; hint?: string; website?: string }, signal?: AbortSignal) => post<EntityProfile | Refusal>('/api/entity', body, signal),
   rumorCheck: (claim: string, at?: { lat: number; lng: number }, signal?: AbortSignal) =>
-    post<RumorCheck>('/api/rumor-check', at ? { claim, ...pt(at, 3) } : { claim }, signal),
+    post<RumorCheck | Refusal>('/api/rumor-check', at ? { claim, ...pt(at, 3) } : { claim }, signal),
   researchStart: (topic: ResearchTopic, lat: number, lng: number, depth: 'mini' | 'pro' = 'mini') =>
     post<ResearchStart>('/api/research', { ...pt({ lat, lng }, 3), topic, depth }),
   research: (id: string, signal?: AbortSignal) => get<ResearchResult>(`/api/research/${encodeURIComponent(id)}`, signal),
@@ -559,7 +566,7 @@ export const api = {
   parking: (body: ParkingBody, signal?: AbortSignal) => post<ParkingResult>('/api/parking', { ...body, near: pt(body.near) }, signal),
 
   ask: (body: AskBody, signal?: AbortSignal) => post<AskReply>('/api/assistant', body, signal),
-  startResearch: (question: string) => post<{ id: string; status: string }>('/api/research', { question }),
+  startResearch: (question: string) => post<{ id: string; status: string } | Refusal>('/api/research', { question }),
 
   hazards: (signal?: AbortSignal) => get<{ hazards: Hazard[] }>('/api/hazards', signal),
   safePlaces: (bbox: BBox, kinds: string[], signal?: AbortSignal) => {

@@ -2,7 +2,7 @@
 // Used by Now (live: Crawl, Monitor), Ask Tavily (Rumor check, Entity, List, Research) and Safe places. Styles: styles/tavily.css.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, errorMessage, type EntityProfile, type ListRow, type ListSlug, type RumorCheck, type RumorVerdict, type TavilyCapabilityKey, type TavilyList, type TavilyStatus } from '../../api';
+import { api, errorMessage, isRefusal, type EntityProfile, type ListRow, type ListSlug, type RumorCheck, type RumorVerdict, type TavilyCapabilityKey, type TavilyList, type TavilyStatus } from '../../api';
 import { relativeTime } from '../../lib/format';
 import { useLive } from '../../lib/liveStore';
 import More from '../More';
@@ -132,7 +132,7 @@ export function useEntity() {
   const [error, setError] = useState<string | null>(null);
   const lookup = useCallback((body: { name: string; hint?: string; website?: string }) => {
     setBusy(body.name); setError(null); setProfile(null);
-    api.entity(body).then(setProfile).catch((e) => setError(errorMessage(e, 'the profile'))).finally(() => setBusy(null));
+    api.entity(body).then((r) => (isRefusal(r) ? setError(r.reply) : setProfile(r))).catch((e) => setError(errorMessage(e, 'the profile'))).finally(() => setBusy(null));
   }, []);
   return { profile, busy, error, lookup, clear: () => setProfile(null) };
 }

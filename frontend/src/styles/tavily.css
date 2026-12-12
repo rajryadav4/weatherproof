@@ -134,3 +134,9 @@
 /* Alerts: notifications */
 .notify-tools { display: grid; gap: 8px; justify-items: start; }
 .notify-tools .ok-note, .notify-tools .form-error { margin: 0; }
+
+/* Topic guard: an off-topic question gets a friendly note with example questions to tap. */
+.chat-msg.chat-refusal { border-color: var(--brand-line); background: var(--brand-weak); max-width: 100%; }
+.chat-msg.chat-refusal p .icon-sm { color: var(--brand); vertical-align: -2px; }
+.chat-msg.chat-refusal .chat-chips { flex-wrap: wrap; }
+.ask-helps { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
