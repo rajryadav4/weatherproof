@@ -6,6 +6,7 @@ import { api, errorMessage, type AskTurn, type NavigateAction } from '../../api'
 import { useApp } from '../../context';
 import { canListen, canSpeak, hush, listen, say } from '../../lib/voice';
 import { Icon } from '../ui';
+import Rich from './Rich';
 
 interface Msg extends AskTurn { id: number; actions?: NavigateAction[]; sources?: { title: string; url: string }[]; error?: boolean; research?: boolean; pending?: boolean }
 
@@ -117,7 +118,7 @@ export default function AskView({ onNavigate }: { onNavigate: (a: NavigateAction
         {msgs.map((m) => (
           <div key={m.id} className={`chat-msg chat-${m.role}${m.error ? ' chat-error' : ''}${m.research ? ' chat-research' : ''}`}>
             {m.research && <span className="research-tag">{m.pending ? 'Tavily Research · working' : 'Tavily Research report'}</span>}
-            <p>{m.text}</p>
+            {m.role === 'assistant' && !m.error ? <Rich text={m.text} /> : <p>{m.text}</p>}
             {m.actions?.map((a) => (
               <button key={`${a.lat},${a.lng}`} className="btn btn-primary btn-sm" type="button" onClick={() => onNavigate(a)}>
                 <Icon name="nav" className="icon-sm" />Navigate to {a.name}

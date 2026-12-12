@@ -71,3 +71,7 @@
 .web-watch .watch-list li { display: grid; gap: 3px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .web-watch .watch-list a { font-weight: 650; color: inherit; }
 .web-watch .watch-meta { font-size: 11.5px; color: var(--text-2); }
+.ask .rich { display: grid; gap: 6px; }
+.ask .rich p { margin: 0; white-space: normal; }
+.ask .rich h4 { margin: 6px 0 0; font-size: 13.5px; }
+.ask .rich ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
