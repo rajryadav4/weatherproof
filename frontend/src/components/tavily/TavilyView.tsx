@@ -18,7 +18,7 @@ import { useApp } from '../../context';
 import { DEMO_START } from '../../lib/geo';
 import { relativeTime } from '../../lib/format';
 import { describe, linkOf } from '../../lib/live';
-import { askNotify, notifyAllowed, notifySupported, useLive } from '../../lib/liveStore';
+import { askNotify, autoSimulate, injectLocal, notifyAllowed, notifySupported, setAutoSimulate, useLive } from '../../lib/liveStore';
 import { parseMarkdown, type Inline } from '../../lib/markdown';
 import More from '../More';
 import { Icon } from '../ui';
@@ -102,19 +102,40 @@ function StackHero({ status }: { status: TavilyStatus | null }) {
 const LIVE_WORD = { off: 'Off', connecting: 'Connecting…', live: 'Live', retrying: 'Reconnecting…' } as const;
 const KIND_TAG = { alert: 'Official alert', incident: 'Seattle Fire 911', page: 'Official page', news: 'News', list: 'List' } as const;
 
+/** A pretend earthquake 1.5 km from you, run through the app as if it came from the stream (never sent anywhere). */
+function testEvent(here: { lat: number; lng: number }) {
+  injectLocal({
+    id: -Date.now(), kind: 'alert', at: new Date().toISOString(),
+    data: { id: -1, source: 'usgs', event: 'Earthquake', headline: 'M 6.2 earthquake near you', severity: 'Severe',
+      urgency: 'Immediate', sender: 'Weatherproof test', bbox: [here.lng - 0.5, here.lat - 0.5, here.lng + 0.5, here.lat + 0.5],
+      ended: false, reason: null, expires: null, hazard: 'earthquake', demo: true,
+      simulate: { hazard: 'earthquake', at: 'point', lat: here.lat + 0.0135, lng: here.lng, size: 6.2 } },
+  });
+}
+
 function LiveCard() {
   const live = useLive();
+  const { location } = useApp();
   const [allowed, setAllowed] = useState(notifyAllowed());
+  const [auto, setAuto] = useState(autoSimulate());
   return (
     <article className="section tv-card tv-live" aria-label="Live updates">
       <div className="tv-card-head">
         <span className={`live-state is-${live.status}`}><span className={live.status === 'live' ? 'live-dot' : 'live-dot is-offline'} aria-hidden="true" />{LIVE_WORD[live.status]}</span>
         {notifySupported() && (allowed
           ? <small className="hint">Notifications on</small>
-          : <button className="link" type="button" onClick={() => askNotify().then(setAllowed)}>Notify me about alerts</button>)}
+          : Notification.permission === 'denied'
+            ? <small className="form-error">Notifications blocked in browser settings</small>
+            : <button className="link" type="button" onClick={() => askNotify().then(setAllowed)}>Notify me about alerts</button>)}
       </div>
       <h3>Live updates</h3>
-      <p className="hint">Official alerts, 911 calls near you and new official pages arrive here the moment the server sees them. No refresh needed.</p>
+      <p className="hint">Official alerts, 911 calls near you and new official pages arrive here the moment the server sees them. No refresh needed.
+        When an alert covers you, or a fire or hazmat call is near you, you get a notification and the simulation of that event starts from where you are.</p>
+      <label className="tv-check"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); setAutoSimulate(e.target.checked); }} /> Start the simulation automatically (after a 10 s countdown)</label>
+      <button className="btn btn-secondary btn-sm" type="button" onClick={async () => { if (notifySupported() && !allowed) setAllowed(await askNotify()); testEvent(location ?? DEMO_START); }}>
+        <Icon name="test" className="icon-sm" />Test an event near me
+      </button>
+      {!location && <p className="hint">No location set: the test uses Pike Place Market.</p>}
       {live.events.length === 0
         ? <p className="ok-note">{live.status === 'live' ? 'Listening. Nothing new since you opened the app.' : 'Not connected.'}</p>
         : (

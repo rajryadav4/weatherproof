@@ -100,3 +100,13 @@ def test_run_without_key(monkeypatch, tmp_path):
     monkeypatch.setattr(ws.Path, "home", lambda: tmp_path)
     results, note = asyncio.run(ws.run())
     assert results == [] and "TAVILY_API_KEY" in note
+
+
+def test_test_and_staging_sites_are_not_official():
+    from app.web_search import is_official
+    assert is_official("https://www.seattle.gov/city-light/outages")
+    assert is_official("https://sdotblog.seattle.gov/2026/12/11/x")
+    assert not is_official("https://test-qa.seattle.gov/page")
+    assert not is_official("https://staging.wsdot.wa.gov/x")
+    assert not is_official("https://dev2.kingcounty.gov/x")
+    assert is_official("https://devices.seattle.gov/x") is True   # a word that only starts with "dev" is fine

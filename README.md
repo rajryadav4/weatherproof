@@ -67,6 +67,14 @@ at once, shows a toast and, if you allow it, a system notification while the app
 show in the Live feed on the Tavily tab, and the briefing offers an update when something new would change it.
 Reconnects resume with `Last-Event-ID`; `GET /api/stream/recent` lists the last events.
 
+**An event happening near you starts its simulation.** When a live alert covers you (an earthquake, flood, storm, smoke,
+heat...) or a fire or hazmat 911 call is near you, the app sends a notification and shows "Happening near you" with a
+10-second countdown, then opens the simulator with that event (`simulator.html#h=...&live=1`): the epicenter or call
+location and size from the real event, you as the starting point, the danger zone and your safest way out. "Not now"
+stops it; the auto-start can be turned off on the Tavily tab, where "Test an event near me" runs a pretend earthquake
+through the same path (marked TEST, never sent anywhere). The backend attaches the scenario hint
+(`app/simulation/from_event.py`); your location never leaves the browser.
+
 ## How the briefing works
 
 ```
