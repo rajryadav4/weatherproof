@@ -26,3 +26,6 @@ frontend/.env.local
 .vscode/
 .idea/
 .DS_Store
+
+# Tavily Monitor baselines (runtime state)
+data/backend/monitors/

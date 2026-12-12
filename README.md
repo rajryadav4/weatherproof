@@ -20,14 +20,42 @@ Weatherproof answers one question: *what is happening near me right now, and wha
 
 Built for the Claude × Tavily Build Day (Seattle), **Ready for Anything** track.
 
+## The Tavily stack
+
+Weatherproof uses all five Tavily capabilities, and they stack: three of them feed one briefing that Claude Opus
+writes, and the list feeds the profiles.
+
+```
+  Search ──┐  real-time search + Extract for clean official page text
+  Monitor ─┼─▶  Live briefing (Claude Opus, every point cited)
+  List ────┘  open help centers
+  List ──────▶  Entity     tap a help center: a sourced profile of who runs it
+  Research              a deep, cited preparedness report for your area
+```
+
+| Capability | What it does here | Code |
+|---|---|---|
+| **Search** | Real-time search and clean page text. 7 focused searches (advanced depth, 10 results, chunks, `max_age_hours=0`, official domains *preferred*, not forced), then **Extract** reads the top official page per topic (basic, retried with advanced). Results are scored, deduplicated and marked official; the briefing counts independent sites, not results. | `backend/app/web_search.py` |
+| **Monitor** | Watches sources and flags what changed. Extract monitors on the City of Seattle alert blog, City Light outages, SDOT closures and the WA smoke blog (hash of page text, alert quotes the new lines); search monitors on outage and closure news (new URL = alert, `max_age_hours` = cadence). First run is the baseline; a 434 refusal keeps the snapshot. Changes feed the briefing. | `backend/app/monitor.py` |
+| **List** | A current, structured list: open cooling/warming centers and shelters, and current road closures. Fixed inclusion rule, columns and cap; 5 search angles plus the list pages read in full; Claude pulls rows that each cite a source; rows merged by identity; says how it stopped and what it likely missed. | `backend/app/lists.py` |
+| **Entity** | Profiles a person or organization. Identifies first (name + its own domain must agree, otherwise returns the candidates), then extracts the entity's own pages and fills each field with a source. Empty stays empty. | `backend/app/entity.py` |
+| **Research** | Deep, cited research. Tavily `research()` (`mini`, or `pro` for multi-agent) with the place, official-sources-first direction and the alerts already active, so it builds on what we know. | `backend/app/research.py` |
+
+Endpoints: `GET /api/tavily/status`, `GET /api/monitor`, `POST /api/monitor/run`, `GET /api/lists/{help-centers|road-closures}`,
+`POST /api/entity`, `POST /api/research`, `GET /api/research/{id}`. In the app, the **Tavily** tab shows all five, and
+the briefing shows which capabilities fed it.
+
 ## How the briefing works
 
 ```
 POST /api/briefing {lat, lng}
   ├─ official alerts + Seattle Fire 911 near the point   (NWS, USGS, FEMA, Seattle Fire)
   ├─ hazard outlook near the point                       (NASA, NOAA, GDACS, ...)
-  ├─ 5 Tavily searches in parallel                       (outages, road closures, storms/heat, smoke, help)
-  └─ Claude (claude-opus-5-5, structured output)  ->  {status, headline, sections[], sources[]}
+  ├─ Tavily Search: 7 searches in parallel              (outages, road closures, storms/heat, smoke, help)
+  │    └─ Tavily Extract: top official page per topic    (clean page text)
+  ├─ Tavily Monitor: changes on watched sources, last 24 h
+  ├─ Tavily List: open help centers (if built in the last hour)
+  └─ Claude Opus (claude-opus-5-5, structured output)  ->  {status, headline, sections[], sources[], stack[]}
        └─ citation checker: keeps only source ids we supplied
 ```
 

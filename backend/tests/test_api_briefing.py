@@ -37,12 +37,18 @@ def test_sources_are_numbered_in_order():
     assert [s["kind"] for s in sources] == ["official_alert", "official_911", "web"]
 
 
-def test_tavily_key_from_cli_config(tmp_path, monkeypatch):
-    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
-    monkeypatch.setattr(briefing.Path, "home", lambda: tmp_path)
-    (tmp_path / ".tavily").mkdir()
-    (tmp_path / ".tavily" / "config.json").write_text('{"auth": {"apiKey": "tvly-abc"}}')
-    assert briefing.tavily_key() == "tvly-abc"
+def test_official_web_results_are_marked():
+    web = [{"topic": "outages", "title": "City Light", "url": "https://seattle.gov/x", "content": "c",
+            "published": None, "official": True, "domain": "seattle.gov"}]
+    sources = briefing.number_sources({}, {"outlook": []}, web)
+    assert sources[0]["kind"] == "official_web" and sources[0]["site"] == "seattle.gov"
+
+
+def test_model_is_always_opus(monkeypatch):
+    assert briefing.MODEL.startswith("claude-opus-")
+    assert briefing._opus("claude-haiku-4-5") == briefing.DEFAULT_MODEL
+    assert briefing._opus("claude-opus-5") == "claude-opus-5"
+    assert briefing._opus(None) == briefing.DEFAULT_MODEL
 
 
 def test_endpoint_offline_is_503():

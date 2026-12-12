@@ -13,6 +13,7 @@ import Panel from './components/Panel';
 import PlacesView from './components/places/PlacesView';
 import { ServerBanner } from './components/ServerBanner';
 import SurvivalView from './components/survival/SurvivalView';
+import TavilyView from './components/tavily/TavilyView';
 import TopBar from './components/TopBar';
 import { useActiveAlerts, useAlertsStatus, useHazards, useNearestPlaces, useOutlook, useSafeAreas } from './hooks/safety';
 import { useMapBoot } from './hooks/useMapBoot';
@@ -26,7 +27,7 @@ import { SATELLITE_AVAILABLE } from './lib/map/style';
 import { HOME, NAV_START, navStep, type NavState, type View } from './lib/nav';
 import { loadPlaces, loadPrefs, loadUi, savePlaces, savePrefs, saveUi, type Prefs, type SavedPlace, type UiPrefs } from './lib/storage';
 
-const VIEWS: View[] = ['briefing', 'alerts', 'places'];
+const VIEWS: View[] = ['briefing', 'alerts', 'places', 'tavily'];
 const viewFromHash = (): View => {
   const v = location.hash.replace(/^#\/?/, '') as View;
   return VIEWS.includes(v) ? v : HOME;
@@ -194,7 +195,8 @@ export default function App() {
                 otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} />
             ) : (
               <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
-                {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} />}
+                {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} onTavily={() => go('tavily')} />}
+                {view === 'tavily' && <TavilyView />}
                 {view === 'alerts' && (
                   <AlertsView alerts={survival.alerts} state={alertsState}
                     status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}

@@ -18,6 +18,7 @@ const ITEMS: { view: View; icon: string; label: string; short: string }[] = [
   { view: 'briefing', icon: 'bolt', label: 'Now', short: 'Now' },
   { view: 'alerts', icon: 'bell', label: 'Alerts', short: 'Alerts' },
   { view: 'places', icon: 'shield', label: 'Safe places', short: 'Safe' },
+  { view: 'tavily', icon: 'search', label: 'Tavily: watch, lists, research', short: 'Tavily' },
 ];
 
 export default function NavDock({ view, onView, onHome, alertCount, hidden }: Props) {

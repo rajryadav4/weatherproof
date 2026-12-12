@@ -18,6 +18,7 @@ import './styles/navigation.css';
 import './styles/reports.css';
 import './styles/simple.css';
 import './styles/briefing.css';
+import './styles/tavily.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

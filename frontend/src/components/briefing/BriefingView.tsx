@@ -1,5 +1,6 @@
 // Now: a live briefing for where you are. The backend gathers official alerts and Tavily web search results on storms and
 // heat, wildfire and smoke, outages, road closures and where to get help; Claude writes it up, and every point links its source.
+// Three Tavily capabilities stack into it: Search (with Extract), Monitor (what changed) and List (open help centers).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, type Briefing } from '../../api';
@@ -7,6 +8,7 @@ import { useApp } from '../../context';
 import { DEMO_START } from '../../lib/geo';
 import { relativeTime } from '../../lib/format';
 import LocationBar from '../LocationBar';
+import { CapTag } from '../tavily/TavilyView';
 import { Icon } from '../ui';
 
 const STATUS: Record<Briefing['status'], { label: string; icon: string }> = {
@@ -15,7 +17,9 @@ const STATUS: Record<Briefing['status'], { label: string; icon: string }> = {
   act_now: { label: 'Act now', icon: 'bolt' },
 };
 
-export default function BriefingView({ onAlerts, onPlaces }: { onAlerts: () => void; onPlaces: () => void }) {
+const SOURCE_LABEL: Record<string, string> = { web: 'Web', official_web: 'Official site', changed: 'Changed', help_center: 'Help center' };
+
+export default function BriefingView({ onAlerts, onPlaces, onTavily }: { onAlerts: () => void; onPlaces: () => void; onTavily: () => void }) {
   const { location } = useApp();
   const here = location ?? { lat: DEMO_START.lat, lng: DEMO_START.lng };
   const [data, setData] = useState<Briefing | null>(null);
@@ -59,6 +63,12 @@ export default function BriefingView({ onAlerts, onPlaces }: { onAlerts: () => v
             <div><b>{status.label}</b><p>{data.headline}</p></div>
           </div>
         )}
+        {data?.stack && (
+          <button type="button" className="brief-stack" onClick={onTavily} title="How Tavily feeds this briefing">
+            {data.stack.map((s) => <span key={s.capability} title={s.detail}><CapTag cap={s.capability} used={s.used} /></span>)}
+            <small>→ Claude</small>
+          </button>
+        )}
       </div>
 
       {data?.sections.map((s) => (
@@ -70,7 +80,7 @@ export default function BriefingView({ onAlerts, onPlaces }: { onAlerts: () => v
             <p className="brief-sources">
               {s.sources.map((src) => (
                 src.url
-                  ? <a key={src.id} href={src.url} target="_blank" rel="noreferrer" className={`src-chip kind-${src.kind}`}>{src.kind === 'web' ? 'Web' : 'Official'}: {src.title}</a>
+                  ? <a key={src.id} href={src.url} target="_blank" rel="noreferrer" className={`src-chip kind-${src.kind}`}>{SOURCE_LABEL[src.kind] ?? 'Official'}: {src.title}</a>
                   : <span key={src.id} className={`src-chip kind-${src.kind}`}>Official: {src.title}</span>
               ))}
             </p>
@@ -83,10 +93,11 @@ export default function BriefingView({ onAlerts, onPlaces }: { onAlerts: () => v
           <div className="brief-links">
             <button className="btn btn-secondary btn-sm" type="button" onClick={onAlerts}><Icon name="bell" className="icon-sm" />Official alerts</button>
             <button className="btn btn-secondary btn-sm" type="button" onClick={onPlaces}><Icon name="shield" className="icon-sm" />Safe places</button>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={onTavily}><Icon name="search" className="icon-sm" />What changed, lists, research</button>
           </div>
           {data.note && <p className="hint">{data.note}</p>}
           <p className="hint">
-            Written by Claude ({data.model}) from official feeds{data.webSearch ? ' and Tavily web search' : ''}, {relativeTime(data.generatedAt)}{data.cached ? ' (cached)' : ''}.
+            Written by Claude ({data.model}) from official feeds{data.webSearch ? ', Tavily Search and Extract' : ''}{data.stack?.find((s) => s.capability === 'monitor')?.used ? ', Tavily Monitor' : ''}{data.stack?.find((s) => s.capability === 'list')?.used ? ', Tavily List' : ''}, {relativeTime(data.generatedAt)}{data.cached ? ' (cached)' : ''}.
             {data.droppedCitations > 0 && ` ${data.droppedCitations} unsupported citation${data.droppedCitations > 1 ? 's were' : ' was'} removed.`}
           </p>
           <p className="hint"><b>{data.disclaimer}</b></p>

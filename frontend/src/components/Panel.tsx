@@ -16,6 +16,7 @@ export type { View } from '../lib/nav';
 const TITLES: Partial<Record<View, { title: string; sub: string; icon: string }>> = {
   places: { title: 'Safe places', sub: 'Find a safe place close to you', icon: 'shield' },
   alerts: { title: 'Alerts', sub: 'Official warnings near you', icon: 'bell' },
+  tavily: { title: 'Tavily', sub: 'Search, Monitor, List, Entity and Research', icon: 'search' },
 };
 
 /** Where the data comes from right now: the live API, the saved demo answers, or nothing (the API is asleep or down). */

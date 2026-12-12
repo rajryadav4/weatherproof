@@ -417,7 +417,7 @@ export interface LiveFeed {
 /** A path the API returns (like a report's photo) as a full URL. */
 
 // ---- live briefing (Claude + Tavily) ----
-export interface BriefingSource { id: number; title: string; url: string | null; kind: 'official_alert' | 'official_911' | 'official_outlook' | 'web' }
+export interface BriefingSource { id: number; title: string; url: string | null; kind: 'official_alert' | 'official_911' | 'official_outlook' | 'official_web' | 'web' | 'changed' | 'help_center' }
 export interface BriefingSection { topic: string; label: string; summary: string; actions: string[]; sources: BriefingSource[] }
 export interface Briefing {
   status: 'all_clear' | 'stay_alert' | 'act_now';
@@ -426,16 +426,66 @@ export interface Briefing {
   droppedCitations: number;
   model: string;
   webSearch: boolean;
+  /** Per topic: web results kept, independent sites among them, and how many are official. */
+  webEvidence?: Record<string, { results: number; independentSources: number; official: number }>;
+  /** Which Tavily capabilities fed this briefing. */
+  stack?: { capability: TavilyCapabilityKey; used: boolean; detail: string }[];
   note: string | null;
   generatedAt: string;
   cached: boolean;
   disclaimer: string;
 }
 
+// ---- Tavily capabilities: Search, Monitor, List, Entity, Research ----
+export type TavilyCapabilityKey = 'search' | 'monitor' | 'list' | 'entity' | 'research';
+export interface TavilyCapability { capability: TavilyCapabilityKey; label: string; what: string; here: string; feeds: string[] }
+export interface TavilyStatus { enabled: boolean; note: string | null; model: string; capabilities: TavilyCapability[]; stack: string }
+
+export interface MonitorChange { url: string; title: string; excerpt: string; at: string; monitor: string; topic: string; site: string; kind: 'search' | 'extract' }
+export interface MonitorInfo {
+  id: string; name: string; kind: 'search' | 'extract'; topic: string; alertWhen: string; query: string | null; urls: string[];
+  status: 'never_run' | 'baseline' | 'ok' | 'failed' | 'refused'; error: string | null; lastRun: string | null;
+  changes: MonitorChange[]; watching: number; maxAgeHours: number | null;
+}
+export interface MonitorStatus { cadenceMinutes: number; enabled: boolean; note: string | null; monitors: MonitorInfo[]; changes: MonitorChange[]; newChanges?: MonitorChange[] }
+
+export type ListSlug = 'help-centers' | 'road-closures';
+export interface ListRow { name: string; website: string; description: string; kind: string; address: string; hours: string; source: string }
+export interface TavilyList {
+  slug: ListSlug; title: string; inclusion: string; asOf: string; cap: number; stop: string; rows: ListRow[];
+  merged: { kept: string; folded: string[] }[]; droppedRows: number;
+  coverage: { angles: string[]; pagesRead: string[]; sources: number; likelyGaps: string; note: string };
+  model: string; cached: boolean;
+}
+
+export interface EntityProfile {
+  status: 'identified' | 'ambiguous' | 'not_found'; query: string; name?: string; type?: string; identifiedBy?: string; domain?: string; asOf?: string;
+  fields?: { field: string; value: string; source: string }[];
+  signals?: { date: string; fact: string; source: string }[];
+  unknown?: { field: string; tried: string }[];
+  candidates?: { name: string; website: string; differs_by: string }[];
+  pagesRead?: string[]; unreadPages?: string[]; note?: string; model?: string; cached: boolean;
+}
+
+export type ResearchTopic = 'earthquake' | 'heat' | 'smoke' | 'outage' | 'flood' | 'winter_storm';
+export interface ResearchStart { requestId: string; topic: ResearchTopic; label: string; reused: boolean }
+export interface ResearchResult {
+  requestId: string; status: 'pending' | 'processing' | 'completed' | 'failed';
+  content?: string; sources?: { title: string; url: string }[]; responseTime?: number; error?: string;
+}
+
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 
 export const api = {
   briefing: (lat: number, lng: number, signal?: AbortSignal) => post<Briefing>('/api/briefing', pt({ lat, lng }, 3), signal),
+  tavilyStatus: (signal?: AbortSignal) => get<TavilyStatus>('/api/tavily/status', signal),
+  monitor: (signal?: AbortSignal) => get<MonitorStatus>('/api/monitor', signal),
+  monitorRun: () => post<MonitorStatus>('/api/monitor/run', {}),
+  list: (slug: ListSlug, refresh = false, signal?: AbortSignal) => get<TavilyList>(`/api/lists/${slug}${refresh ? '?refresh=true' : ''}`, signal),
+  entity: (body: { name: string; hint?: string; website?: string }, signal?: AbortSignal) => post<EntityProfile>('/api/entity', body, signal),
+  researchStart: (topic: ResearchTopic, lat: number, lng: number, depth: 'mini' | 'pro' = 'mini') =>
+    post<ResearchStart>('/api/research', { ...pt({ lat, lng }, 3), topic, depth }),
+  research: (id: string, signal?: AbortSignal) => get<ResearchResult>(`/api/research/${encodeURIComponent(id)}`, signal),
   health: (signal?: AbortSignal) => get<{ status: string; crimeData: boolean; backendData: boolean }>('/api/health', signal),
 
   live: (signal?: AbortSignal) => get<LiveFeed>('/api/live', signal),

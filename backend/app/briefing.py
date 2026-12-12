@@ -1,9 +1,14 @@
-"""Live city briefing: official alerts + Tavily web search, written up by Claude.
+"""Live city briefing: official alerts + a stack of Tavily capabilities, written up by Claude Opus.
 
 The free feeds (NWS, USGS, FEMA, NOAA, NASA) cover weather and disasters, but not power outages, road
-closures or which cooling centers are open today. Tavily searches the web for those, Claude reads the
-official alerts and the search results together, and returns a short briefing where every point
-cites a source. The citation checker drops any source id Claude did not get from us.
+closures or which cooling centers are open today. The briefing stacks three Tavily capabilities on top:
+
+  Search   web_search.py  real-time search on each topic, then Extract for clean text from official pages
+  Monitor  monitor.py     what changed on watched official pages and searches since the last check
+  List     lists.py       the current list of open help centers (if one was built in the last hour)
+
+Claude Opus reads all of it next to the official alerts and returns a short briefing where every point cites a
+source. The citation checker drops any source id Claude did not get from us.
 
 Keys: TAVILY_API_KEY (or a key saved with `tvly login --api-key`), and Claude credentials from
 ANTHROPIC_API_KEY or an `ant auth login` profile. Without Tavily the briefing uses official data only.
@@ -12,43 +17,43 @@ ANTHROPIC_API_KEY or an `ant auth login` profile. Without Tavily the briefing us
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import time
-from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config
+from . import config, lists, llm, monitor
+from .llm import DEFAULT_MODEL, MODEL, _opus  # noqa: F401 - re-exported
+from .tavily_client import tavily_key  # noqa: F401 - re-exported for the status endpoint
+from .web_search import run as web_search
+from .web_search import summarize as summarize_web
 
-MODEL = os.environ.get("BRIEFING_MODEL", "claude-opus-5-5")
-EFFORT = os.environ.get("BRIEFING_EFFORT", "medium")
 CACHE_SECONDS = int(os.environ.get("BRIEFING_CACHE_SECONDS", "600"))
 
 Topic = Literal["storms_heat", "wildfire_smoke", "outages", "road_closures", "where_to_get_help"]
 
-# One web search per track topic. "news" with a one-day window keeps results current.
-SEARCHES: dict[str, dict] = {
-    "outages": {"query": "Seattle power outage Seattle City Light Puget Sound Energy", "topic": "news", "time_range": "day"},
-    "road_closures": {"query": "Seattle road closure traffic SDOT WSDOT", "topic": "news", "time_range": "day"},
-    "storms_heat": {"query": "Seattle weather warning storm wind heat", "topic": "news", "time_range": "day"},
-    "wildfire_smoke": {"query": "Seattle air quality wildfire smoke", "topic": "news", "time_range": "week"},
-    "where_to_get_help": {"query": "Seattle cooling center warming shelter emergency open today", "topic": "general",
-                          "time_range": "week"},
-}
 TOPIC_LABELS = {"storms_heat": "Storms and heat", "wildfire_smoke": "Wildfire and smoke", "outages": "Outages",
                 "road_closures": "Road closures", "where_to_get_help": "Where to get help"}
 
 SYSTEM = """You write a short live briefing for someone in Seattle about storms and heat, wildfire and smoke,
 power outages, road closures, and where to get help.
 
-You get numbered sources: official alerts and outlooks from government feeds, and web search results.
+You get numbered sources:
+- official_alert, official_911, official_outlook: government feeds.
+- official_web: pages from agencies and utilities, often with the page text read in full.
+- web: other web results, usually news. Each web source shows its site.
+- changed: something a watched official page or search showed that is new since the last check.
+- help_center: a row from the current list of cooling centers, warming centers and shelters.
 Rules:
 - Use only what the sources say. Do not add facts, places, numbers or times that are not in them.
 - Every section lists the ids of the sources it relies on. A section with nothing current says so plainly
   ("No current reports found") and lists no sources.
-- Official government alerts outrank news articles. Say when a point comes from news, not an agency.
+- Official government alerts outrank agency web pages, which outrank news. Say when a point comes from news,
+  not an agency.
+- Count independent sites, not results. A claim from a single news site is "reported", not confirmed.
+  When sources disagree, prefer the official one and say they differ.
+- Lead a section with what changed recently when a changed source applies to it.
 - Web results can be old or about somewhere else: ignore anything not about the Seattle area or not current.
 - Actions are short and concrete. Never tell someone to ignore an official instruction.
 - Use plain words. No markdown.
@@ -73,71 +78,19 @@ class Briefing(BaseModel):
     sections: list[Section]
 
 
-class BriefingUnavailable(RuntimeError):
-    """Raised when Claude cannot be reached or declines; the router turns it into a 503."""
-
+BriefingUnavailable = llm.LLMUnavailable
 
 _cache: dict[tuple, tuple[float, dict]] = {}
 
 
-def tavily_key() -> str | None:
-    """TAVILY_API_KEY, else the key `tvly login --api-key` saved in ~/.tavily/config.json."""
-    key = os.environ.get("TAVILY_API_KEY")
-    if key:
-        return key
-    path = Path.home() / ".tavily" / "config.json"
-    try:
-        found = _find_key(json.loads(path.read_text()))
-    except (OSError, ValueError):
-        return None
-    return found
-
-
-def _find_key(value) -> str | None:
-    if isinstance(value, str) and value.startswith("tvly-"):
-        return value
-    if isinstance(value, dict):
-        value = list(value.values())
-    if isinstance(value, list):
-        for item in value:
-            found = _find_key(item)
-            if found:
-                return found
-    return None
-
-
-async def web_search() -> tuple[list[dict], str | None]:
-    """Run the topic searches in parallel. Returns (results, note); a failed search is skipped, not fatal."""
-    key = tavily_key()
-    if config.offline():
-        return [], "Web search is off (offline mode)."
-    if not key:
-        return [], "Web search is off: set TAVILY_API_KEY to add outages, road closures and help centers."
-    from tavily import AsyncTavilyClient
-
-    client = AsyncTavilyClient(api_key=key)
-
-    async def one(topic: str, params: dict) -> list[dict]:
-        try:
-            body = await client.search(params["query"], topic=params["topic"], time_range=params["time_range"],
-                                       max_results=4, search_depth="basic")
-        except Exception:  # noqa: BLE001 - one failed search should not sink the briefing
-            return []
-        return [{"topic": topic, "title": r.get("title") or "", "url": r.get("url") or "",
-                 "content": (r.get("content") or "")[:700], "published": r.get("published_date")}
-                for r in body.get("results", []) if r.get("url")]
-
-    batches = await asyncio.gather(*(one(t, p) for t, p in SEARCHES.items()))
-    return [r for batch in batches for r in batch], None
-
-
-def number_sources(official: dict, outlook: dict, web: list[dict]) -> list[dict]:
+def number_sources(official: dict, outlook: dict, web: list[dict], changes: list[dict] | None = None,
+                   help_rows: list[dict] | None = None) -> list[dict]:
     """Give every piece of evidence an id Claude can cite."""
     sources: list[dict] = []
 
-    def add(kind: str, title: str, url: str | None, text: str, published: str | None = None):
+    def add(kind: str, title: str, url: str | None, text: str, published: str | None = None, **extra):
         sources.append({"id": len(sources) + 1, "kind": kind, "title": title, "url": url,
-                        "text": text, "published": published})
+                        "text": text, "published": published, **extra})
 
     for a in official.get("alerts", [])[:10]:
         add("official_alert", f"{a['sender'] or a['source']}: {a['event']}", a.get("url"),
@@ -150,8 +103,15 @@ def number_sources(official: dict, outlook: dict, web: list[dict]) -> list[dict]
         url = (o.get("sources") or [{}])[0].get("url")
         add("official_outlook", f"Outlook: {o['title']}", url, f"{o['level']} {o['hazardLabel']}: {o['summary']}"[:700],
             o.get("validFrom"))
+    for c in (changes or [])[:8]:
+        add("changed", f"Changed: {c['title']}", c.get("url"), c.get("excerpt", "")[:700], c.get("at"),
+            topic=c.get("topic"), site=c.get("site"))
+    for r in (help_rows or [])[:10]:
+        text = "; ".join(f"{k}: {r[k]}" for k in ("kind", "address", "hours", "description") if r.get(k))
+        add("help_center", r["name"], r.get("source") or r.get("website"), text[:500], topic="where_to_get_help")
     for r in web:
-        add("web", r["title"], r["url"], r["content"], r.get("published"))
+        add("official_web" if r.get("official") else "web", r["title"], r["url"], r["content"], r.get("published"),
+            topic=r.get("topic"), site=r.get("domain"))
     return sources
 
 
@@ -175,39 +135,19 @@ def check_citations(briefing: Briefing, sources: list[dict]) -> dict:
 
 
 def ask_claude(sources: list[dict], lat: float, lng: float) -> Briefing:
-    import anthropic
-
-    evidence = "\n\n".join(
-        f"[{s['id']}] ({s['kind']}{', ' + s['published'] if s.get('published') else ''}) {s['title']}\n{s['text']}"
-        for s in sources) or "No sources were found."
     prompt = (f"Location: {lat:.4f}, {lng:.4f} (Seattle area). Time now: {time.strftime('%Y-%m-%d %H:%M %Z')}.\n"
-              f"Write one section for each topic: {', '.join(TOPIC_LABELS)}.\n\nSources:\n{evidence}")
-    try:
-        client = anthropic.Anthropic()
-        response = client.beta.messages.parse(
-            model=MODEL,
-            max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            output_config={"effort": EFFORT},
-            system=SYSTEM,
-            messages=[{"role": "user", "content": prompt}],
-            output_format=Briefing,
-        )
-    except TypeError as exc:  # the SDK found no credentials at all
-        raise BriefingUnavailable("No Claude credentials: set ANTHROPIC_API_KEY in .env (or run `ant auth login`).") from exc
-    except anthropic.AuthenticationError as exc:
-        raise BriefingUnavailable("Claude credentials are missing or invalid (set ANTHROPIC_API_KEY or run "
-                                  "`ant auth login`).") from exc
-    except anthropic.RateLimitError as exc:
-        raise BriefingUnavailable("Claude is rate limited right now; try again in a minute.") from exc
-    except anthropic.APIStatusError as exc:
-        raise BriefingUnavailable(f"Claude API error {exc.status_code}.") from exc
-    except anthropic.APIConnectionError as exc:
-        raise BriefingUnavailable("Could not reach the Claude API.") from exc
-    if response.stop_reason == "refusal" or response.parsed_output is None:
-        raise BriefingUnavailable("Claude could not write this briefing.")
-    return response.parsed_output
+              f"Write one section for each topic: {', '.join(TOPIC_LABELS)}.\n\nSources:\n{llm.evidence(sources)}")
+    return llm.parse(SYSTEM, prompt, Briefing)
+
+
+def stack(web: list[dict], changes: list[dict], help_rows: list[dict]) -> list[dict]:
+    """Which Tavily capabilities fed this briefing, for the app to show."""
+    read = sum(1 for r in web if r.get("read"))
+    return [
+        {"capability": "search", "used": bool(web), "detail": f"{len(web)} web results, {read} official pages read in full"},
+        {"capability": "monitor", "used": bool(changes), "detail": f"{len(changes)} changes on watched sources"},
+        {"capability": "list", "used": bool(help_rows), "detail": f"{len(help_rows)} help centers from the current list"},
+    ]
 
 
 async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
@@ -218,10 +158,13 @@ async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
     if config.offline():
         raise BriefingUnavailable("The live briefing is off in offline mode.")
     web, note = await web_search()
-    sources = number_sources(official, outlook, web)
+    changes = monitor.recent_changes(hours=24)
+    help_rows = lists.cached_rows("help-centers")
+    sources = number_sources(official, outlook, web, changes, help_rows)
     briefing = await asyncio.to_thread(ask_claude, sources, lat, lng)
-    result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": note is None,
-              "note": note, "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "cached": False,
+    result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": bool(web) or note is None,
+              "webEvidence": summarize_web(web), "stack": stack(web, changes, help_rows), "note": note,
+              "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "cached": False,
               "disclaimer": "AI summary of official alerts and news. Follow official instructions and call 911 "
                             "in an emergency."}
     _cache[key] = (time.monotonic(), result)

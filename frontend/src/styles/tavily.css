@@ -1,0 +1,65 @@
+/* The Tavily screen and the capability tags (components/tavily/TavilyView.tsx, briefing). */
+
+.cap-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: .72rem;
+  font-weight: 700; letter-spacing: .01em; white-space: nowrap; color: var(--cap, var(--brand)); border: 1px solid currentColor;
+  background: color-mix(in srgb, var(--cap, var(--brand)) 10%, transparent); }
+.cap-tag .icon-sm { width: 12px; height: 12px; }
+.cap-tag.is-off { opacity: .45; }
+.cap-search { --cap: #2f6fd6; }
+.cap-monitor { --cap: #c27a0a; }
+.cap-list { --cap: #2e9d6a; }
+.cap-entity { --cap: #8a4fd0; }
+.cap-research { --cap: #d64570; }
+
+.tavily .tv-hero h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.tv-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.tv-flow-in { display: flex; flex-wrap: wrap; gap: 4px; }
+.tv-arrow, .tv-plus { font-weight: 700; color: var(--text-3); }
+.tv-flow-out { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--border); }
+.tv-flow-out small { color: var(--text-3); }
+.tv-caps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }
+
+.tv-card { border-left: 3px solid var(--cap); }
+.tv-card h3 { margin: 6px 0 2px; font-size: 1rem; }
+.tv-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tv-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.tv-chip { height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border-strong); background: transparent;
+  font: inherit; font-size: 12.5px; font-weight: 650; color: var(--text-2); cursor: pointer; }
+.tv-chip.is-on { border-color: var(--cap); color: var(--cap); background: color-mix(in srgb, var(--cap) 10%, transparent); }
+.tv-chip:disabled { opacity: .55; cursor: default; }
+.tv-form { display: flex; gap: 6px; margin: 6px 0; }
+.tv-form .input { flex: 1; min-width: 0; }
+.tv-check { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--text-2); margin-bottom: 6px; }
+
+.tv-changes, .tv-rows, .tv-monitors { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 8px; }
+.tv-changes li, .tv-rows li { padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.tv-changes p { margin: 4px 0 0; font-size: .85rem; color: var(--text-2); }
+.tv-changes small, .tv-monitors small { color: var(--text-3); }
+.tv-state { font-size: .7rem; padding: 1px 6px; border-radius: 6px; background: var(--surface-3); text-transform: uppercase; }
+.tv-state.is-failed, .tv-state.is-refused { background: var(--high-bg); }
+
+.tv-rows li { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; }
+.tv-rows li > .tv-entity, .tv-rows li > .form-error { grid-column: 1 / -1; }
+.tv-row-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.tv-kind { font-size: .7rem; padding: 1px 6px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); }
+.tv-src { font-size: .72rem; color: var(--text-3); }
+
+.tv-entity { margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, #8a4fd0 40%, transparent); }
+.tv-entity h4 { margin: 6px 0 0; }
+.tv-fields { margin: 8px 0 0; display: grid; gap: 4px; }
+.tv-fields div { display: grid; grid-template-columns: 7.5em 1fr; gap: 6px; }
+.tv-fields dt { color: var(--text-3); text-transform: capitalize; font-size: .82rem; }
+.tv-fields dd { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
+.tv-signals { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; }
+
+.tv-report { margin-top: 8px; line-height: 1.5; }
+.tv-report h3, .tv-report h4, .tv-report h5 { margin: 12px 0 4px; }
+.tv-report p { margin: 0 0 8px; }
+.tv-report ul, .tv-report ol { margin: 0 0 8px; padding-left: 20px; }
+.tv-cite { font-size: .72rem; vertical-align: super; text-decoration: none; }
+.tv-sources { padding-left: 20px; font-size: .82rem; }
+
+/* The briefing's "fed by" strip. */
+.briefing .brief-stack { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; padding: 0; border: 0;
+  background: none; cursor: pointer; font: inherit; color: var(--text-3); }
