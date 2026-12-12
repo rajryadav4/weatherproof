@@ -177,7 +177,7 @@ export default function App() {
 
 
   // Take me to safety: the event's danger zone on the main map and survival guidance to the nearest safe place.
-  const [guide, setGuide] = useState<{ key: string; title: string; hazard: string; target: Target | null; zone: GeoJSON.FeatureCollection | null; alert: Alert } | null>(null);
+  const [guide, setGuide] = useState<{ key: string; title: string; hazard: string; target: Target | null; zone: GeoJSON.FeatureCollection | null; alert: Alert; places: Target[] | null } | null>(null);
   const startGuide = useCallback(async (sc: { hazard: string; origin: LatLng; event: LatLng; size?: number }, title: string, demo: boolean, place: NearestPlace | null) => {
     setAlarm(null);
     if (!hereRef.current) setUserLocation({ lat: sc.origin.lat, lng: sc.origin.lng, source: demo ? 'demo' : 'map' });
@@ -188,7 +188,8 @@ export default function App() {
       instruction: guidanceFor(sc.hazard).now, sender: demo ? 'Weatherproof test, not an official source' : null,
       demo, effective: null, expires: null, url: null, magnitude: null, distanceKm: null } as unknown as Alert;
     let target: Target | null = place ? toTarget({ name: place.name || place.kindLabel, lat: place.lat, lng: place.lng, detail: place.kindLabel, distanceM: place.distanceM }) : null;
-    setGuide({ key: String(Date.now()), title, hazard: sc.hazard, target, zone: null, alert });
+    // places: [] until the private simulation answers, so survival mode never asks the server for places near you.
+    setGuide({ key: String(Date.now()), title, hazard: sc.hazard, target, zone: null, alert, places: target ? [target] : [] });
     try {
       if (!(sc.hazard in HAZARD_BY_KEY)) return;
       const base = defaultScenario(sc.hazard as HazardKey);
@@ -196,7 +197,13 @@ export default function App() {
       const r = await runSimulation({ ...base, origin: sc.origin, event: sc.event, size: sc.size ?? base.size, mode: 'walk', private: true });
       const d = r.destination ? destPoint(r.destination) : null;
       if (!target && d) target = toTarget({ name: d.name, lat: d.lat, lng: d.lng, detail: r.destination!.reason, distanceM: r.route?.distanceM ?? d.distanceM });
-      setGuide((g) => (g ? { ...g, target, zone: r.affected as GeoJSON.FeatureCollection } : g));
+      const places: Target[] = [r.destination, ...r.alternatives].filter((x): x is NonNullable<typeof x> => Boolean(x)).map((dst) => {
+        const p = destPoint(dst);
+        return { id: `g${p.lat},${p.lng}`, lat: p.lat, lng: p.lng, name: p.name, detail: dst.place?.kindLabel ?? dst.reason,
+          distanceM: dst === r.destination && r.route ? r.route.distanceM : p.distanceM, reason: dst.reason, kind: dst.place?.kind,
+          address: dst.place?.address ?? undefined, area: dst.type === 'area' };
+      });
+      setGuide((g) => (g ? { ...g, target, zone: r.affected as GeoJSON.FeatureCollection, places } : g));
     } catch { /* the zone is optional: guidance still works */ }
   }, []);
 
@@ -387,7 +394,7 @@ export default function App() {
         <AppContext.Provider value={services}>
           <div className={`app${survival.on ? ' in-survival' : ''}`}>
             {guide ? (
-              <SurvivalView key={guide.key} hazard={guide.hazard} hazardLabel={guide.title} alert={guide.alert} preset={guide.target}
+              <SurvivalView key={guide.key} hazard={guide.hazard} hazardLabel={guide.title} alert={guide.alert} preset={guide.target} places={guide.places}
                 zone={guide.zone} otherAlerts={[]} danger={danger} onExit={() => setGuide(null)} closures={closures} />
             ) : survival.on ? (
               <SurvivalView hazard={survival.hazard} hazardLabel={survival.label} alert={survival.alert}

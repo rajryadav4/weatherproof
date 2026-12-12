@@ -34,15 +34,18 @@ interface Props {
   closures?: { lat: number; lng: number; title: string }[];
   /** An event's simulated danger zone (Take me to safety), drawn instead of the demo circle. */
   zone?: GeoJSON.FeatureCollection | null;
+  /** Safe places already chosen in this browser (Take me to safety, simulator/private.ts). When given, the server is not
+   *  asked for places near you, so your position is not sent. */
+  places?: Target[] | null;
 }
 
 let planSeq = 0;
 
-export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null, closures = [], zone = null }: Props) {
+export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null, closures = [], zone = null, places = null }: Props) {
   const { ctrl, location, locate, toast } = useApp();
   const [pendingNav, setPendingNav] = useState(false);
-  const nearest = useNearestPlaces(location, hazard, 4);
-  const safeAreas = useSafeAreas(location, hazard);
+  const nearest = useNearestPlaces(places ? null : location, hazard, 4);
+  const safeAreas = useSafeAreas(places ? null : location, hazard);
   const [choice, setChoice] = useState<Target | null>(preset);
   useEffect(() => { if (preset) setChoice(preset); }, [preset]);
   const [voice, setVoice] = useState(true);
@@ -62,11 +65,12 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
       kind: p.kind, address: p.address, openingHours: p.openingHours,
     }));
     const seen = new Set<string>();
+    if (places) return places.filter((t) => !t.area);
     return [...fromAreas, ...near].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
-  }, [safeAreas.data, nearest.places]);
-  const areas = useMemo<Target[]>(() => (safeAreas.data?.areas ?? []).map((a) => ({
+  }, [safeAreas.data, nearest.places, places]);
+  const areas = useMemo<Target[]>(() => places ? places.filter((t) => t.area) : (safeAreas.data?.areas ?? []).map((a) => ({
     id: `a${a.cellId}`, lat: a.lat, lng: a.lng, name: 'Safer area', detail: a.reason, distanceM: a.distanceM, reason: a.reason, area: true,
-  })), [safeAreas.data]);
+  })), [safeAreas.data, places]);
 
   // High ground nearby beats a shelter far away (tsunami, flood): take a safer area when it is under half the walk.
   const nearArea = areas[0] && (!targets[0] || areas[0].distanceM < targets[0].distanceM * 0.5) ? areas[0] : null;
