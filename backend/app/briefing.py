@@ -43,7 +43,8 @@ TOPIC_LABELS = {"storms_heat": "Storms and heat", "wildfire_smoke": "Wildfire an
 SYSTEM = """You write a short live briefing for someone in Seattle about storms and heat, wildfire and smoke,
 power outages, road closures, and where to get help.
 
-You get numbered sources: official alerts and outlooks from government feeds, and web search results.
+You get numbered sources: official alerts and 911 dispatches, the 72-hour outlook from government feeds, the official
+hazard maps at the location, new reports from the web monitors, and web search results.
 Rules:
 - Use only what the sources say. Do not add facts, places, numbers or times that are not in them.
 - Every section lists the ids of the sources it relies on. A section with nothing current says so plainly
@@ -146,7 +147,8 @@ async def web_search() -> tuple[list[dict], str | None]:
     return results, None
 
 
-def number_sources(official: dict, outlook: dict, web: list[dict]) -> list[dict]:
+def number_sources(official: dict, outlook: dict, web: list[dict], risk: dict | None = None,
+                   watched: list[dict] | None = None) -> list[dict]:
     """Give every piece of evidence an id Claude can cite."""
     sources: list[dict] = []
 
@@ -165,6 +167,13 @@ def number_sources(official: dict, outlook: dict, web: list[dict]) -> list[dict]
         url = (o.get("sources") or [{}])[0].get("url")
         add("official_outlook", f"Outlook: {o['title']}", url, f"{o['level']} {o['hazardLabel']}: {o['summary']}"[:700],
             o.get("validFrom"))
+    if risk:
+        zones = "; ".join(f"{z['name']} ({z['level']})" for z in risk.get("zones", [])) or "no official hazard zone covers it"
+        scores = ", ".join(f"{e['label']} {e['score']}/100" for e in risk.get("exposure", []))
+        add("official_zones", "Official hazard maps at this location", None,
+            f"Zones: {zones}. Exposure: {scores or 'not scored'}. Elevation: {risk.get('elevationM')} m.")
+    for e in (watched or [])[:6]:
+        add("web_monitor", f"Web monitor ({e['monitorName']}): {e['title']}", e["url"], e.get("snippet", ""), e.get("published"))
     for r in web:
         add("web", r["title"], r["url"], r["content"], r.get("published"))
     return sources
@@ -233,7 +242,13 @@ async def build(lat: float, lng: float, official: dict, outlook: dict, lang: str
     if config.offline():
         raise BriefingUnavailable("The live briefing is off in offline mode.")
     web, note = await web_search()
-    sources = number_sources(official, outlook, web)
+    from . import features, monitor
+
+    try:
+        risk = await asyncio.to_thread(features.home_facts, lat, lng)
+    except Exception:  # noqa: BLE001 - the briefing works without it
+        risk = None
+    sources = number_sources(official, outlook, web, risk, monitor.STORE.events)
     briefing = await asyncio.to_thread(ask_claude, sources, lat, lng, lang)
     result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": note is None,
               "note": note, "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "cached": False,

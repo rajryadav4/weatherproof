@@ -88,7 +88,7 @@ export default function BriefingView({ onAlerts, onPlaces }: { onAlerts: () => v
             <p className="brief-sources">
               {s.sources.map((src) => (
                 src.url
-                  ? <a key={src.id} href={src.url} target="_blank" rel="noreferrer" className={`src-chip kind-${src.kind}`}>{src.kind === 'web' ? 'Web' : 'Official'}: {src.title}</a>
+                  ? <a key={src.id} href={src.url} target="_blank" rel="noreferrer" className={`src-chip kind-${src.kind}`}>{src.kind.startsWith('web') ? 'Web' : 'Official'}: {src.title}</a>
                   : <span key={src.id} className={`src-chip kind-${src.kind}`}>Official: {src.title}</span>
               ))}
             </p>

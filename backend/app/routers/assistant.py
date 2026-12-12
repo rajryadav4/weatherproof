@@ -38,5 +38,5 @@ async def ask(body: Question, response: Response) -> dict:
 
 @router.get("/assistant/status")
 def status() -> dict:
-    return {"model": assistant.MODEL, "tools": ["get_official_alerts", "get_hazard_outlook", "find_safe_places",
+    return {"model": assistant.MODEL, "tools": ["get_official_alerts", "get_hazard_outlook", "get_location_risk", "get_web_monitor", "find_safe_places",
                                                  "web_search", "read_page", "navigate_to"]}

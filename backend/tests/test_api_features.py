@@ -60,17 +60,31 @@ def test_help_centers_merge_by_identity(monkeypatch):
     assert len(out["centers"]) == 1 and out["centers"][0]["hours"] == "10-6" and out["centers"][0]["lat"] == 47.6
 
 
-def test_plan_uses_safe_places(monkeypatch, geodata_dir):
+def test_plan_for_a_pinned_home(monkeypatch, geodata_dir):
     captured = {}
+    _fake_search(monkeypatch)
+
+    async def no_hood(lat, lng):
+        return "Georgetown"
 
     def fake(system, prompt, schema, effort="medium", max_tokens=16000):
         captured["prompt"] = prompt
-        return features.Plan(summary="s", meeting_point="m", sections=[features.PlanSection(title="Go-bag", items=["Water"])])
+        return features.HomePlan(
+            summary="s", meeting_point="m", evacuation="e",
+            threats=[features.Threat(hazard="Earthquake", level="high", why="w", sources=[1, 99], actions=["a"])],
+            sections=[features.PlanSection(title="Go-bag", items=["Water"])])
 
+    monkeypatch.setattr(features, "neighborhood", no_hood)
     monkeypatch.setattr(ai, "parse", fake)
     out = TestClient(app).post("/api/plan", json={"adults": 2, "pets": "dog", "lat": 47.61, "lng": -122.33}).json()
-    assert out["sections"][0]["items"] == ["Water"] and out["places"]
-    assert "dog" in captured["prompt"] and "Nearest safe places" in captured["prompt"]
+    assert out["threats"][0]["official"] is True and out["neighborhood"] == "Georgetown"
+    assert out["home"]["lat"] == 47.61 and out["sections"][0]["items"] == ["Water"]
+    assert "dog" in captured["prompt"] and "Facts measured at the home" in captured["prompt"]
+    assert "Georgetown" in captured["prompt"]
+
+
+def test_plan_needs_a_home():
+    assert TestClient(app).post("/api/plan", json={"adults": 2}).status_code == 422
 
 
 def test_endpoints_offline_are_503():
