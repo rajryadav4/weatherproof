@@ -164,6 +164,5 @@ Full interactive docs: https://weatherproof-api.onrender.com/docs
 
 ## Credits
 
-Built on the alerts, hazard and safe-places work from our earlier CrimeRadar team project. Map data © OpenStreetMap
-contributors; alerts and forecasts from NWS, USGS, FEMA, NOAA, NASA, GDACS and the City of Seattle; web search by Tavily;
+Map data © OpenStreetMap contributors; alerts and forecasts from NWS, USGS, FEMA, NOAA, NASA, GDACS and the City of Seattle; web search by Tavily;
 reasoning by Claude.
