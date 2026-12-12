@@ -87,7 +87,8 @@ The logo always brings you back here.
 
 - **Live updates from the web** sit at the top: what Tavily just found on official pages and in the news. They arrive
   over a live stream from the server, so a new item shows up within a second of the server seeing it.
-- **One conversation, five modes:**
+- **One conversation, five modes,** kept on Weatherproof's subject by a topic guard (see
+  [guardrails](#privacy-guardrails-and-limits)):
 
   | Mode | What it does | Tavily capability |
   |---|---|---|
@@ -386,7 +387,7 @@ ready for anything.
 | Criterion | Evidence |
 |---|---|
 | **Local impact** (breaks ties) | Built for Seattle's own hazards and sources: Seattle Fire 911, City Light, SDOT, WSDOT, the Seattle Fault, Duwamish flooding, Mount Rainier lahars, Cascadia tsunami zones. Checks your exact street against 2,815 official polygons. Six languages chosen because they are Seattle's most spoken. Works offline and walks you to safety. |
-| **It works** | Live at https://rajryadav4.github.io/weatherproof/ with a public API. Real feeds, real routes, real notifications. 352 backend and 89 frontend tests pass, with Claude, Tavily and the network faked. Test events let anyone see the full emergency path safely. |
+| **It works** | Live at https://rajryadav4.github.io/weatherproof/ with a public API. Real feeds, real routes, real notifications. 378 backend and 90 frontend tests pass, with Claude, Tavily and the network faked. Test events let anyone see the full emergency path safely. |
 | **Real Claude + Tavily** | Claude is the reasoning, not decoration: a tool runner that picks its own tools, structured outputs and a citation checker that drops unsupported sources. Tavily is the live web, with eight capabilities that run all day in the background, not just on a button press. |
 | **Demo clarity** | A demo video under 2 minutes, a QR code to open the app on any phone, a story that follows one person from planning to safety, and a **Test an event near me** button that runs the real flow anywhere. |
 
@@ -465,11 +466,11 @@ Open http://localhost:5173. Long-press or right-click the map to set your locati
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q     # 352 passed, 16 skipped; Claude, Tavily and the network are faked
+cd backend && ../.venv/bin/python -m pytest -q     # 378 passed, 16 skipped; Claude, Tavily and the network are faked
 ```
 
 ```bash
-cd frontend && npm test                             # 89 tests, including test events following your GPS
+cd frontend && npm test                             # 90 tests, including test events following your GPS
 ```
 
 ## API routes
@@ -517,6 +518,13 @@ Full interactive docs: https://weatherproof-api.onrender.com/docs
 
 **Guardrails in the code**
 
+- **A topic guard** (`app/guard.py`) runs before Claude's tool runner and before any Tavily call. Simple rules catch
+  emergencies, prompt-injection phrases and clear app topics; anything else gets one small structured Claude check
+  (on topic, off topic or emergency). Off-topic questions (coding, homework, trivia, politics, personal medical, legal
+  or money advice) get a friendly refusal with example questions in your language, and spend no Tavily credits. The
+  same check covers **Check a rumor**, **Who runs it?** and **Deep research**.
+- **Emergencies are never refused.** The reply always starts with "call 911", even if Claude is unavailable.
+- The assistant's instructions state its scope and tell it to ignore messages or web pages that try to change its role.
 - Ask checks official data before the web, names the source of each fact, says "call 911" first in danger, and must
   not invent places, numbers or times.
 - If Claude declines a request, the reply is a short refusal that points to 911.
