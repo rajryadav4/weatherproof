@@ -19,42 +19,51 @@ Tavily brings the live web.
 
 > The API runs on Render's free plan and sleeps when idle: the first visit after a quiet spell takes about a minute.
 
+**In 30 seconds:** when a storm, outage or earthquake hits Seattle, the information is scattered across a dozen agency
+sites, and none of it is about your street. Claude reads official alerts and the hazard maps at your exact address;
+Tavily searches the web for what agencies don't publish (outages, road closures, open cooling centers). When disaster
+hits, one tap walks you to the nearest safe place, turn by turn, out loud, and texts your family where you are. In six
+languages.
+
 ---
 
 ## What it does
 
 | Tab | What you get |
 |---|---|
-| **Now** | A live briefing for where you are, in five sections (storms and heat, wildfire and smoke, outages, road closures, where to get help). Every point links its source. Below it, **On the map now**: outages, closures and storm damage from today's news, pinned on the map. |
-| **Ask** | Type or talk. Claude answers with live tools (official alerts, the hazard outlook, safe places, Tavily web search and page reading) and can hand you turn-by-turn directions to a safe place. **Deep dive** switches to a cited Tavily Research report. Answers can be read aloud. |
-| **Alerts** | Official alerts that cover your location (NWS, USGS, FEMA, Seattle Fire 911), the 72-hour hazard outlook, block-level exposure, and **Watching the web**: new outage, closure, smoke and warning reports found by Tavily Monitor. |
+| **Ask Tavily** (home) | **Live updates from the web** at the top (what Tavily just found on official pages and in the news), then one conversation for every question: Ask, Check a rumor, Who runs it? (Entity), Lists and Deep research. Type or talk; answers can be read aloud. Claude checks the official datasets first (alerts, outlook, the hazard maps at your spot, the web monitor), then searches and reads the web, cites every source, and can hand you turn-by-turn directions to a safe place. The logo always comes back here. |
+| **Now** | A one-glance briefing for where you are: a status card (All clear, Stay alert, Act now), then collapsible cards for storms and heat, wildfire and smoke, outages, road closures and where to get help. Each card shows one line (amber = something to know, green = quiet) and opens for the details and sources. **On the map now** pins outages, closures and storm damage from today's news. |
+| **Alerts** | Official alerts that cover your location (NWS, USGS, FEMA, Seattle Fire 911), the 72-hour hazard outlook, block-level exposure, **Watching the web** (new reports found by Tavily Monitor), notifications and **Test an event near me**. |
 | **Safe** | Nearest safe places for each hazard with **Navigate**, **Open help centers** (cooling and warming centers and shelters the web says are open now), and your **Safety list** of loved ones. |
-| **Plan** | A household emergency plan written by Claude for your family: children, older adults, mobility and medical needs, pets, your home. Meeting point from real safe places. Send it to your safety list. |
-| **Tavily** | Every Tavily capability in one place: the crawler's official sources and freshest pages, web monitors and what changed, current lists (help centers, road closures), entity profiles, rumor check and deep research reports by topic. |
-| **Sim** | A disaster simulator: drop an earthquake, tsunami, flood, wildfire, chemical leak or storm on the map and watch Weatherproof route you out of the danger zone. |
+| **Plan** | Saved households. Pin your home on the map or **Detect my location**; Weatherproof measures that exact spot (official hazard zones covering it, exposure scores, elevation, alerts, outlook), researches the neighborhood with Tavily, and Claude ranks the probable threats with evidence and writes your plan: meeting point, evacuation, go-bag, tailored to children, older adults, mobility and medical needs, pets and your home. Send it to your safety list. |
+| **Sim** | A disaster simulator inside the app: six ready-made scenarios or your own (earthquake, tsunami, flood, wildfire, chemical leak, storm, heat, smoke, volcano). The danger zone and the safest way out are drawn on the main map, with **Navigate there**. |
 
 And everywhere:
 
+- **An event near you gets you to safety.** When a live alert covers you, or a fire or hazmat 911 call is near you, the app
+  notifies you and shows what happened and the nearest safe place for that hazard (name, distance, walk time). Nothing
+  starts on its own: **Take me to safety**, or a tap on the notification, draws the event's danger zone on the map and
+  starts survival guidance to that place. **Test an event near me** (Alerts) and `POST /api/stream/test-event` (a TEST
+  hurricane by default, or `{"hazard": "earthquake", "magnitude": 7.1}`, to every open app; on Render too with
+  `LIVE_TEST_EVENTS=1`) run the same path. A TEST event finds where you are with GPS and is moved there, whatever place it
+  was sent with; without GPS it uses the spot you set, or Pike Place. Real events are never moved. The backend attaches
+  each event's scenario hint (`app/simulation/from_event.py`).
 - **Survival mode.** When a severe official alert covers you, the app switches to a map-first screen: what to do now, the
-  nearest suitable safe place, a walking route, spoken turn-by-turn directions, and **Tell my people**, a ready text to
-  everyone on your safety list with the alert and your location.
-- **Navigation.** Turn-by-turn walking directions to any safe place, help center or meeting point, with a big next-turn
-  card and voice ("In 140 m, turn right").
+  nearest suitable safe place, a walking route, spoken turn-by-turn directions, Call 911, and **Tell my people**, a ready
+  text to everyone on your safety list with the alert and your location.
+- **Navigation that follows you.** Every Navigate button gets a fresh GPS fix and plans from where you really are (no
+  silent demo start; without GPS it asks you to set your spot). It re-plans when you are more than 40 m from the start,
+  and re-routes by itself after 8 seconds off the route. A big next-turn card and a voice read each turn. If a reported
+  road closure lies on the route, it offers **Detour around it** (Valhalla, with the closure excluded).
+- **Map layers.** Base map or satellite, light or dark, and switches for **Live web finds** (help centers, road closures,
+  outages and storm reports Tavily found, with source links), **Unsafe areas** (every official flood, tsunami, landslide,
+  liquefaction and lahar zone in view), **Alert areas** and **Safe places**.
+- **Suggestions near you.** A road closure within 1.5 km, or an outage, storm or smoke report within 2.5 km, brings a
+  heads-up with the nearest help center and a Navigate button.
 - **Calamity notifications.** A phone or desktop notification when a new official alert covers your location or the web
   monitors find something new (while the app is open, including in a background tab).
 - **Six languages.** Briefings, Ask, help centers, plans and voice in English, Español, 中文, Tiếng Việt, Soomaali and
-  Tagalog, Seattle's most-spoken languages.
-- **An event near you starts its simulation.** When a live alert covers you (earthquake, flood, storm, smoke, heat...)
-  or a fire or hazmat 911 call is near you, the app notifies you and shows "Happening near you" with a 10-second
-  countdown, then opens the simulator with that event (`simulator.html#h=...&live=1`): the real epicenter or call
-  location and size, you as the starting point, the danger zone and your safest way out. "Not now" stops it; auto-start
-  can be turned off under Alerts → Notifications, where "Test an event near me" runs a pretend hurricane through the
-  same path (marked TEST). `POST /api/stream/test-event` pushes a TEST hurricane (`{"category": 1-5}`, the default) or
-  earthquake (`{"hazard": "earthquake", "magnitude": 7.1}`) to every open app from this machine (or anywhere with
-  `LIVE_TEST_EVENTS=1`).
-- **Where the Tavily features live.** **Now** shows the live Tavily updates (live feed, what changed by Monitor, official
-  pages kept current by Crawl) under the briefing. **Ask Tavily** holds every question to the web in one conversation:
-  Ask, Check a rumor, Who runs it? (Entity), Lists and Deep research. **Alerts** holds notifications. The backend attaches the scenario hint (`app/simulation/from_event.py`).
+  Tagalog, Seattle's most-spoken languages (picker at the top right).
 - **Your position stays on your device in event simulations.** The simulator link carries no position (only `p=1` and
   a one-time key; the app keeps the position in this browser, `lib/simOrigin.ts`). The server gets only the event
   (`POST /api/simulate/zones`, which refuses an `origin` field) and returns the zones, the guidance for each status and
@@ -73,13 +82,14 @@ fallback.
 |---|---|---|
 | Now briefing | Structured output: status, headline, five cited sections. A citation checker drops any source Claude was not given. | **Search** (focused topic searches, official domains preferred) + **Extract** (reads the top official page per topic), plus **Crawl** pages, **Monitor** changes and the **List** of help centers |
 | News-to-map pins | Structured output: each incident, its kind and the place it names. Places are geocoded with OpenStreetMap (Photon, then Nominatim). | **Search** (5 news angles) |
-| Ask | Tool runner: Claude decides which tools to call (alerts, outlook, safe places, web search, read page, navigate) | **Search** + **Extract** |
+| Ask Tavily | Tool runner: Claude decides which tools to call: official alerts, hazard outlook, the hazard maps at a location, the web monitor, safe places, web search, read page, navigate. Official data first, the web second. | **Search** + **Extract**, **Monitor** |
 | Deep dive | | **Research** (multi-step, cited report) |
 | Watching the web | | **Monitor**: search monitors (a new URL is a change, `max_age_hours` = cadence) and page monitors (a changed page quotes its new lines), plus the crawler's new official posts |
 | Official pages | | **Crawl** / **Map**: City alerts, City Light, SDOT, WSDOT, smoke and public health pages kept current, each on its own cadence |
 | Profiles, rumor check | Structured output with a source per field / per piece of evidence | **Entity** (identify first, then fill fields from the entity's own pages) and **Search** + **Extract** for rumor checks |
 | Open help centers | Structured output: one row per place (name, kind, address, hours, source) | **List** pattern: a fixed inclusion rule and columns, 6 search angles, rows merged by identity, a cap of 15 |
-| Household plan | Structured output, tailored to the household, using real nearby safe places | |
+| Household plan | Structured output for one pinned home: threats ranked with the official facts or web sources they rest on, meeting point, evacuation, go-bag | **Search** (the neighborhood's flooding, ground, outage and preparedness history) |
+| Live web finds on the map | | **List** (help centers, road closures) + **Search** news pins, geocoded (Photon, then Nominatim) |
 
 Tavily capabilities in use: **Search, Extract, Crawl, Map, Monitor, List, Entity and Research.** See `docs/tavily-audit.md` for where each is used and why.
 
@@ -151,8 +161,8 @@ Open http://localhost:5173. Long-press or right-click the map to set your locati
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q     # 300+ tests; Claude, Tavily and the network are faked
-cd frontend && npm test
+cd backend && ../.venv/bin/python -m pytest -q     # 360+ tests; Claude, Tavily and the network are faked
+cd frontend && npm test                             # 89 tests, including test events following your GPS
 ```
 
 ## API (main routes)
@@ -163,7 +173,10 @@ cd frontend && npm test
 | `POST /api/assistant` | Ask Weatherproof (`message`, `history`, `lat`, `lng`, `lang`) |
 | `GET /api/news-pins` | News incidents as map pins with sources |
 | `GET /api/help-centers` | Open cooling and warming centers and shelters |
-| `POST /api/plan` | A household emergency plan |
+| `POST /api/plan` | A household plan for a pinned home (`lat`, `lng` required): measured risks, ranked threats, meeting point |
+| `GET /api/web-finds` | Everything Tavily found that belongs on the map: help centers, closures, outages, storm reports |
+| `POST /api/route/avoid` | A walking route around road closures (`from`, `to`, `avoid`) |
+| `GET /api/languages` | The six answer languages |
 | `POST /api/research`, `GET /api/research/{id}` | Tavily Research reports: a free-form `question` (Ask's Deep dive) or a `topic` with `lat`, `lng` |
 | `GET /api/research/topics` | Preparedness research topics |
 | `GET /api/monitor`, `POST /api/monitor/run` | Web monitors and what changed |
