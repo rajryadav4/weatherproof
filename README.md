@@ -13,6 +13,7 @@ Tavily brings the live web.
 
 | | |
 |---|---|
+| **Demo video** | https://youtu.be/Jx41N6jC2LE |
 | **App** | https://rajryadav4.github.io/weatherproof/ |
 | **API docs** | https://weatherproof-api.onrender.com/docs |
 | **Code** | https://github.com/rajryadav4/weatherproof |
