@@ -88,7 +88,9 @@ export async function notifyEvent(title: string, body: string, tag: string, url:
   };
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
-    if (reg) { await reg.showNotification(title, options); return true; }
+    if (reg?.active) {
+      try { await reg.showNotification(title, options); return true; } catch { /* fall back to a page notification */ }
+    }
     const n = new Notification(title, options);
     n.onclick = () => { window.focus(); location.assign(url); n.close(); };
     return true;

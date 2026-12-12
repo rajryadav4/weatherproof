@@ -33,3 +33,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
   });
 }
+// The dev server gets only the notification-click worker (no caching), so a click on an event notification still opens
+// its simulation after the page that raised it has moved on.
+if (import.meta.env.DEV && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}notify-sw.js`).catch(() => undefined);
+}
