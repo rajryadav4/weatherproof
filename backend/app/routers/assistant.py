@@ -22,13 +22,14 @@ class Question(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=30)
     lat: float | None = Field(None, ge=-90, le=90, allow_inf_nan=False)
     lng: float | None = Field(None, ge=-180, le=180, allow_inf_nan=False)
+    lang: str | None = Field(None, max_length=5)
 
 
 @router.post("/assistant")
 async def ask(body: Question, response: Response) -> dict:
     """Claude answers, calling tools as needed. `actions` may hold a navigate request the app turns into directions."""
     try:
-        result = await assistant.ask(body.message, [t.model_dump() for t in body.history], body.lat, body.lng)
+        result = await assistant.ask(body.message, [t.model_dump() for t in body.history], body.lat, body.lng, body.lang)
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     response.headers["Cache-Control"] = "no-store"

@@ -20,7 +20,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config
+from . import ai, config
 
 MODEL = os.environ.get("BRIEFING_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("BRIEFING_EFFORT", "medium")
@@ -189,7 +189,7 @@ def check_citations(briefing: Briefing, sources: list[dict]) -> dict:
             "droppedCitations": dropped}
 
 
-def ask_claude(sources: list[dict], lat: float, lng: float) -> Briefing:
+def ask_claude(sources: list[dict], lat: float, lng: float, lang: str | None = None) -> Briefing:
     import anthropic
 
     evidence = "\n\n".join(
@@ -205,7 +205,7 @@ def ask_claude(sources: list[dict], lat: float, lng: float) -> Briefing:
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             output_config={"effort": EFFORT},
-            system=SYSTEM,
+            system=SYSTEM + ai.language_rule(lang),
             messages=[{"role": "user", "content": prompt}],
             output_format=Briefing,
         )
@@ -225,8 +225,8 @@ def ask_claude(sources: list[dict], lat: float, lng: float) -> Briefing:
     return response.parsed_output
 
 
-async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
-    key = (round(lat, 2), round(lng, 2))
+async def build(lat: float, lng: float, official: dict, outlook: dict, lang: str | None = None) -> dict:
+    key = (round(lat, 2), round(lng, 2), lang or "en")
     hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
         return {**hit[1], "cached": True}
@@ -234,7 +234,7 @@ async def build(lat: float, lng: float, official: dict, outlook: dict) -> dict:
         raise BriefingUnavailable("The live briefing is off in offline mode.")
     web, note = await web_search()
     sources = number_sources(official, outlook, web)
-    briefing = await asyncio.to_thread(ask_claude, sources, lat, lng)
+    briefing = await asyncio.to_thread(ask_claude, sources, lat, lng, lang)
     result = {**check_citations(briefing, sources), "model": MODEL, "webSearch": note is None,
               "note": note, "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "cached": False,
               "disclaimer": "AI summary of official alerts and news. Follow official instructions and call 911 "

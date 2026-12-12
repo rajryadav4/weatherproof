@@ -60,7 +60,7 @@ def test_endpoint_with_fakes(monkeypatch):
                  "published": None}], None
 
     monkeypatch.setattr(briefing, "web_search", fake_search)
-    monkeypatch.setattr(briefing, "ask_claude", lambda sources, lat, lng: _briefing([len(sources), 99]))
+    monkeypatch.setattr(briefing, "ask_claude", lambda sources, lat, lng, lang=None: _briefing([len(sources), 99]))
     client = TestClient(app)
     first = client.post("/api/briefing", json={"lat": 47.61, "lng": -122.33}).json()
     assert first["status"] == "stay_alert" and first["droppedCitations"] == 1 and first["webSearch"]

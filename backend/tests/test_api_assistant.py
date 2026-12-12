@@ -40,7 +40,7 @@ def test_endpoint_offline_is_503():
 
 
 def test_endpoint_with_fake(monkeypatch):
-    async def fake(message, history, lat, lng):
+    async def fake(message, history, lat, lng, lang=None):
         return {"reply": f"echo {message} {len(history)}", "actions": [], "sources": [], "model": "m"}
 
     monkeypatch.setattr(assistant, "ask", fake)

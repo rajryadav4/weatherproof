@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, type AskTurn, type NavigateAction } from '../../api';
 import { useApp } from '../../context';
 import { canListen, canSpeak, hush, listen, say } from '../../lib/voice';
+import { speechLang, useLang } from '../../lib/lang';
 import { Icon } from '../ui';
 import Rich from './Rich';
 
@@ -21,6 +22,7 @@ let seq = 0;
 
 export default function AskView({ onNavigate }: { onNavigate: (a: NavigateAction) => void }) {
   const { location } = useApp();
+  const lang = useLang();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,9 +72,9 @@ export default function AskView({ onNavigate }: { onNavigate: (a: NavigateAction
     setText('');
     setBusy(true);
     try {
-      const r = await api.ask({ message, history, ...(location ? { lat: location.lat, lng: location.lng } : {}) });
+      const r = await api.ask({ message, history, lang, ...(location ? { lat: location.lat, lng: location.lng } : {}) });
       setMsgs((l) => [...l, { id: ++seq, role: 'assistant', text: r.reply, actions: r.actions, sources: r.sources }]);
-      if (speakOn || spoken) say(r.reply);
+      if (speakOn || spoken) say(r.reply, undefined, speechLang(lang));
     } catch (e) {
       setMsgs((l) => [...l, { id: ++seq, role: 'assistant', text: errorMessage(e, 'Ask'), error: true }]);
     } finally {
@@ -88,6 +90,7 @@ export default function AskView({ onNavigate }: { onNavigate: (a: NavigateAction
       onText: (t) => setHearing(t),
       onDone: (t) => { ear.current = null; setHearing(null); if (t) void send(t, true); },
       onError: (m) => { ear.current = null; setHearing(null); setVoiceErr(m); },
+      lang: speechLang(lang),
     });
     if (!ear.current) setHearing(null);
   };

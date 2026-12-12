@@ -14,6 +14,7 @@ import { bearing, circleRing, cumulative, pointAt, type LatLng, type Pt } from '
 import { fetchWalkRoute, type RawRoute } from '../../lib/osrm';
 import { loadContacts } from '../../lib/storage';
 import { hush, say } from '../../lib/voice';
+import { speechLang } from '../../lib/lang';
 import { cleanPhone, mapLink, smsHref } from '../../lib/walk';
 import { formatDistance } from '../../lib/format';
 import NavChip, { type NavInfo } from '../trip/NavChip';
@@ -144,7 +145,7 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
       : progress.offRoute ? 'You are off the route. Tap re-route, or head back to the line on the map.'
       : progress.nextStep ? `In ${formatDistance(progress.distToNext)}, ${progress.nextStep.instruction}.` : '';
     const key = progress.arrived ? 'arrived' : progress.offRoute ? 'off' : progress.nextStep?.instruction ?? '';
-    if (line && key !== lastSaid.current) { lastSaid.current = key; say(line); }
+    if (line && key !== lastSaid.current) { lastSaid.current = key; say(line, undefined, speechLang('en')); }
   }, [nav, progress, voice, target?.name]);
   useEffect(() => { if (!nav) lastSaid.current = ''; }, [nav]);
   useEffect(() => () => hush(), []);

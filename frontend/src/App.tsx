@@ -6,6 +6,7 @@ import { AppContext, requestGps, type AppServices, type ToastOpts, type UserLoca
 import AlertsView from './components/alerts/AlertsView';
 import AskView from './components/ask/AskView';
 import SimView from './components/sim/SimView';
+import PlanView from './components/plan/PlanView';
 import type { Target } from './components/survival/SurvivalSheet';
 import { useCalamityNotify } from './hooks/useCalamityNotify';
 import { useMonitor } from './hooks/useMonitor';
@@ -31,7 +32,7 @@ import { SATELLITE_AVAILABLE } from './lib/map/style';
 import { HOME, NAV_START, navStep, type NavState, type View } from './lib/nav';
 import { loadPlaces, loadPrefs, loadUi, savePlaces, savePrefs, saveUi, type Prefs, type SavedPlace, type UiPrefs } from './lib/storage';
 
-const VIEWS: View[] = ['briefing', 'ask', 'alerts', 'places', 'sim'];
+const VIEWS: View[] = ['briefing', 'ask', 'alerts', 'places', 'plan', 'sim'];
 const viewFromHash = (): View => {
   const v = location.hash.replace(/^#\/?/, '') as View;
   return VIEWS.includes(v) ? v : HOME;
@@ -221,6 +222,7 @@ export default function App() {
                 {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} />}
                 {view === 'ask' && <AskView onNavigate={navigateTo} />}
                 {view === 'sim' && <SimView onNavigate={navigateTo} />}
+                {view === 'plan' && <PlanView onNavigate={navigateTo} />}
                 {view === 'alerts' && (
                   <AlertsView alerts={survival.alerts} state={alertsState}
                     status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}

@@ -69,7 +69,7 @@ export interface DrawRoute {
 }
 export interface ParkingMarker extends LatLng { id: string; title: string }
 /** A live alert on the map: a crime report from a user or a live 911 dispatch. */
-export interface LiveMarker extends LatLng { id: string; kind: 'report' | 'crime' | 'fire' | 'traffic' | 'hazmat' | 'rescue' | 'other'; title: string; lines: string[]; fresh?: boolean }
+export interface LiveMarker extends LatLng { id: string; kind: 'report' | 'crime' | 'fire' | 'traffic' | 'hazmat' | 'rescue' | 'other' | 'outage' | 'closure' | 'smoke' | 'storm' | 'flood' | 'help'; title: string; lines: string[]; fresh?: boolean }
 
 export function markerEl(cls: string, title?: string): HTMLDivElement {
   const wrap = document.createElement('div');

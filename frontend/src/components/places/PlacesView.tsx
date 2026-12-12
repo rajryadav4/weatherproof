@@ -10,6 +10,7 @@ import type { LatLng } from '../../lib/geo';
 import LocationBar from '../LocationBar';
 import More from '../More';
 import SafetyList from './SafetyList';
+import HelpCenters from './HelpCenters';
 import OfflineKit from './OfflineKit';
 import { Icon } from '../ui';
 
@@ -45,6 +46,7 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
   return (
     <section aria-label="Safe places">
       <div className="section"><LocationBar compact /></div>
+      <HelpCenters onNavigate={(to) => onRoute({ lat: to.lat, lng: to.lng, name: to.name, detail: to.reason })} />
       <OfflineKit hazard={hazard} unreachable={!!nearest.error} />
       <div className="section">
         <div className="section-title"><span>Nearest safe places</span></div>

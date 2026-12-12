@@ -19,6 +19,7 @@ const ITEMS: { view: View; icon: string; label: string; short: string }[] = [
   { view: 'ask', icon: 'message', label: 'Ask', short: 'Ask' },
   { view: 'alerts', icon: 'bell', label: 'Alerts', short: 'Alerts' },
   { view: 'places', icon: 'shield', label: 'Safe places', short: 'Safe' },
+  { view: 'plan', icon: 'users', label: 'Plan', short: 'Plan' },
   { view: 'sim', icon: 'test', label: 'Simulator', short: 'Sim' },
 ];
 

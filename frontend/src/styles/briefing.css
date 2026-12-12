@@ -75,3 +75,36 @@
 .ask .rich p { margin: 0; white-space: normal; }
 .ask .rich h4 { margin: 6px 0 0; font-size: 13.5px; }
 .ask .rich ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+
+/* ---- News pins and help centers ---- */
+.live-pin.kind-outage { background: #3d3d3d; width: 18px; height: 18px; font-size: 0; }
+.live-pin.kind-closure { background: #b07a12; width: 18px; height: 18px; font-size: 0; }
+.live-pin.kind-smoke { background: #7d6f5d; width: 18px; height: 18px; font-size: 0; }
+.live-pin.kind-storm { background: #1f6fb2; width: 18px; height: 18px; font-size: 0; }
+.live-pin.kind-flood { background: #2b8fb3; width: 18px; height: 18px; font-size: 0; }
+.live-pin.kind-help { background: #2e9d6a; width: 18px; height: 18px; font-size: 0; }
+.pin-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.pin-list li { display: flex; align-items: center; gap: 8px; }
+.pin-item { flex: 1; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface-2); color: inherit; cursor: pointer; }
+.pin-item span:last-child { display: grid; gap: 1px; }
+.pin-item small { font-size: 11.5px; color: var(--text-2); }
+.pin-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #5b6470; }
+.pin-dot.kind-outage { background: #3d3d3d; } .pin-dot.kind-closure { background: #b07a12; } .pin-dot.kind-smoke { background: #7d6f5d; }
+.pin-dot.kind-storm { background: #1f6fb2; } .pin-dot.kind-flood { background: #2b8fb3; } .pin-dot.kind-fire { background: #d9541e; }
+.pin-dot.kind-help { background: #2e9d6a; }
+.pin-src { font-size: 12px; white-space: nowrap; }
+.help-centers .center { display: grid; gap: 3px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.help-centers .center-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.help-centers ul { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.help-centers small { color: var(--text-2); font-size: 12px; }
+
+/* ---- Plan ---- */
+.plan-form { display: grid; gap: 10px; }
+.plan-form .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.plan-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+.plan-form .check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.plan-out h3 { margin: 14px 0 6px; font-size: 1rem; }
+.plan-out ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.45; }
+.plan-out .plan-summary { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); line-height: 1.5; }
+.lang-select { height: 36px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--solid); padding: 0 8px; font-weight: 650; font-size: 13px; }

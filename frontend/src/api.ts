@@ -427,7 +427,7 @@ export interface Briefing {
 
 // ---- Ask Weatherproof (Claude with tools) ----
 export interface AskTurn { role: 'user' | 'assistant'; text: string }
-export interface AskBody { message: string; history: AskTurn[]; lat?: number; lng?: number }
+export interface AskBody { message: string; history: AskTurn[]; lat?: number; lng?: number; lang?: string }
 export interface NavigateAction { type: 'navigate'; name: string; lat: number; lng: number; reason: string }
 export interface AskReply { reply: string; actions: NavigateAction[]; sources: { title: string; url: string }[]; model: string }
 
@@ -440,10 +440,21 @@ export interface MonitorState {
   events: MonitorEvent[];
 }
 
+// ---- News pins, help centers, household plan ----
+export interface NewsPin { id: string; kind: 'outage' | 'closure' | 'smoke' | 'storm' | 'flood' | 'fire' | 'other'; title: string; place: string; detail: string; when: string; lat: number; lng: number; source: { title: string; url: string } }
+export interface NewsPins { pins: NewsPin[]; generatedAt: string; cached: boolean; sourceCount: number }
+export interface HelpCenter { name: string; kind: string; address: string; hours: string; website: string; description: string; sourceTitle: string; sourceUrl: string; lat: number | null; lng: number | null }
+export interface HelpCenters { centers: HelpCenter[]; generatedAt: string; cached: boolean; angles: number; sourceCount: number; cap: number; note: string }
+export interface HouseholdBody { adults: number; children: number; older_adults: number; mobility: string; medical: string; pets: string; home: string; car: boolean; notes: string; lat?: number; lng?: number; lang?: string; contacts: number }
+export interface HouseholdPlan { summary: string; meetingPoint: string; sections: { title: string; items: string[] }[]; places: { name: string; kindLabel: string; lat: number; lng: number; distanceM?: number; address: string | null }[]; generatedAt: string }
+
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 
 export const api = {
-  briefing: (lat: number, lng: number, signal?: AbortSignal) => post<Briefing>('/api/briefing', pt({ lat, lng }, 3), signal),
+  briefing: (lat: number, lng: number, lang: string, signal?: AbortSignal) => post<Briefing>('/api/briefing', { ...pt({ lat, lng }, 3), lang }, signal),
+  newsPins: (lang: string, signal?: AbortSignal) => get<NewsPins>(`/api/news-pins?lang=${lang}`, signal),
+  helpCenters: (lang: string, signal?: AbortSignal) => get<HelpCenters>(`/api/help-centers?lang=${lang}`, signal),
+  plan: (body: HouseholdBody) => post<HouseholdPlan>('/api/plan', body),
   health: (signal?: AbortSignal) => get<{ status: string; crimeData: boolean; backendData: boolean }>('/api/health', signal),
 
   live: (signal?: AbortSignal) => get<LiveFeed>('/api/live', signal),

@@ -13,7 +13,7 @@ import time
 
 from fastapi import Response
 
-from . import briefing, config, geodata
+from . import ai, briefing, config, geodata
 
 MODEL = os.environ.get("ASSISTANT_MODEL", briefing.MODEL)
 EFFORT = os.environ.get("ASSISTANT_EFFORT", "low")
@@ -176,7 +176,7 @@ def _tools(lat: float | None, lng: float | None, actions: list[dict], sources: l
     return [get_official_alerts, get_hazard_outlook, find_safe_places, web_search, read_page, navigate_to]
 
 
-async def ask(message: str, history: list[dict], lat: float | None, lng: float | None) -> dict:
+async def ask(message: str, history: list[dict], lat: float | None, lng: float | None, lang: str | None = None) -> dict:
     """One assistant turn. `history` is [{role, text}] from the app; only text goes back to Claude."""
     import anthropic
 
@@ -200,7 +200,7 @@ async def ask(message: str, history: list[dict], lat: float | None, lng: float |
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             output_config={"effort": EFFORT},
-            system=SYSTEM,
+            system=SYSTEM + ai.language_rule(lang),
             tools=_tools(lat, lng, actions, sources),
             messages=messages,
         )
