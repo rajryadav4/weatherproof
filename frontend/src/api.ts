@@ -572,8 +572,8 @@ export const api = {
   outlook: (lat: number, lng: number, signal?: AbortSignal) => post<Outlook>('/api/outlook', pt({ lat, lng }, 3), signal),
   hazardGrid: (hazard: string, signal?: AbortSignal) =>
     get<HazardGrid>(`/api/hazard-grid?hazard=${encodeURIComponent(hazard)}&level=high,moderate&factors=false`, signal),
-  hazardZones: (hazard: string, bbox: BBox, signal?: AbortSignal) =>
-    get<HazardZones>(`/api/hazard-zones?hazard=${encodeURIComponent(hazard)}&bbox=${bboxParam(bbox)}`, signal),
+  hazardZones: (hazard: string | null, bbox: BBox, signal?: AbortSignal) =>
+    get<HazardZones>(`/api/hazard-zones?${hazard ? `hazard=${encodeURIComponent(hazard)}&` : ''}bbox=${bboxParam(bbox)}`, signal),
   safeAreas: (lat: number, lng: number, hazard: string, signal?: AbortSignal) =>
     post<SafeAreas>('/api/safe-areas', { ...pt({ lat, lng }, 4), hazard, limit: 3 }, signal),
 };

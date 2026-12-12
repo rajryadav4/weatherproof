@@ -8,9 +8,9 @@ import type { MapController } from '../lib/map/controller';
 
 const PLACES_MIN_ZOOM = 11.5;
 
-interface Opts { placesMinZoom?: number; showPlaces: boolean; showAreas: boolean; hazardLayer: string | null; alertsKey: string }
+interface Opts { placesMinZoom?: number; showPlaces: boolean; showAreas: boolean; hazardLayer: string | null; alertsKey: string; showUnsafe?: boolean }
 
-export function useOverlays(ctrl: MapController | null, { placesMinZoom = PLACES_MIN_ZOOM, showPlaces, showAreas, hazardLayer, alertsKey }: Opts) {
+export function useOverlays(ctrl: MapController | null, { placesMinZoom = PLACES_MIN_ZOOM, showPlaces, showAreas, hazardLayer, alertsKey, showUnsafe = false }: Opts) {
   const [view, setView] = useState<{ bbox: BBox; zoom: number } | null>(null);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [placesAttribution, setPlacesAttribution] = useState<string | null>(null);
@@ -71,14 +71,16 @@ export function useOverlays(ctrl: MapController | null, { placesMinZoom = PLACES
     return () => c.abort();
   }, [ctrl, hazardLayer]);
 
+  // Official hazard zones: one hazard's zones (Alerts screen), or every unsafe area (the Layers switch).
   useEffect(() => {
-    if (!ctrl || !hazardLayer || !view) { if (ctrl && !hazardLayer) ctrl.setHazardZones(null); return; }
+    const wanted = hazardLayer ?? (showUnsafe ? 'all' : null);
+    if (!ctrl || !wanted || !view) { if (ctrl && !wanted) ctrl.setHazardZones(null); return; }
     const c = new AbortController();
     const timer = window.setTimeout(() => {
-      api.hazardZones(hazardLayer, view.bbox, c.signal).then((fc) => ctrl.setHazardZones(fc)).catch(() => { if (!c.signal.aborted) ctrl.setHazardZones(null); });
+      api.hazardZones(wanted === 'all' ? null : wanted, view.bbox, c.signal).then((fc) => ctrl.setHazardZones(fc)).catch(() => { if (!c.signal.aborted) ctrl.setHazardZones(null); });
     }, 350);
     return () => { window.clearTimeout(timer); c.abort(); };
-  }, [ctrl, hazardLayer, view]);
+  }, [ctrl, hazardLayer, showUnsafe, view]);
 
   const placesNote = !showPlaces ? 'Safe places are hidden on the map.'
     : placesError ?? (view && view.zoom < placesMinZoom ? 'Zoom in to see safe places on the map.' : null);

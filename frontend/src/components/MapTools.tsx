@@ -11,6 +11,8 @@ import { Floating, Icon } from './ui';
 interface Props {
   showAreas: boolean;
   onShowAreas: (on: boolean) => void;
+  showUnsafe: boolean;
+  onShowUnsafe: (on: boolean) => void;
   showPlaces: boolean;
   onShowPlaces: (on: boolean) => void;
   threeD: boolean;
@@ -19,7 +21,7 @@ interface Props {
 }
 
 
-export default function MapTools({ showAreas, onShowAreas, showPlaces, onShowPlaces, threeD, onThreeD, onLocate }: Props) {
+export default function MapTools({ showAreas, onShowAreas, showUnsafe, onShowUnsafe, showPlaces, onShowPlaces, threeD, onThreeD, onLocate }: Props) {
   const { ctrl, satellite, setSatellite } = useApp();
   const open = useLayer() === 'layers';
   const box = useRef<HTMLDivElement>(null);
@@ -82,6 +84,10 @@ export default function MapTools({ showAreas, onShowAreas, showPlaces, onShowPla
             </div>
             <div className="pop-sep" />
             <p className="pop-title">On the map</p>
+            <label className="pop-row">
+              <span>Unsafe areas<small>Official flood, tsunami, landslide, liquefaction and lahar zones</small></span>
+              <span className="toggle"><input type="checkbox" checked={showUnsafe} onChange={(e) => onShowUnsafe(e.target.checked)} /><span /></span>
+            </label>
             <label className="pop-row">
               <span>Alert areas<small>Official warning zones</small></span>
               <span className="toggle"><input type="checkbox" checked={showAreas} onChange={(e) => onShowAreas(e.target.checked)} /><span /></span>

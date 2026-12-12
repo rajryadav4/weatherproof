@@ -133,3 +133,14 @@
 .plan-places { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
 .plan-places li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
 .plan-places span { display: grid; gap: 1px; } .plan-places small { color: var(--text-2); font-size: 12px; }
+
+/* ---- Keep long text inside the panel (plans, threats, sources, places) ---- */
+.panel-body { overflow-x: hidden; }
+.plan, .plan-out, .plan-form { min-width: 0; max-width: 100%; }
+.plan-out { overflow-wrap: anywhere; }
+.threats, .household-list, .plan-places, .pin-list, .help-centers ul, .watch-list { grid-template-columns: minmax(0, 1fr); }
+.threats > li, .plan-places li, .household, .pin-item, .help-centers .center { min-width: 0; }
+.plan-places li > span, .household > span, .pin-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.threat-src .src-chip, .brief-sources .src-chip, .ask .ask-sources a { display: inline-block; max-width: 100%; }
+.plan-head { flex-wrap: wrap; }
+.plan-head h3 { min-width: 0; overflow-wrap: anywhere; }

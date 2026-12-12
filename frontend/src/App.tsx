@@ -179,10 +179,16 @@ export default function App() {
   const safeAreas = useSafeAreas(view === 'places' && !survival.on ? userLocation : null, shownPlacesHazard);
   const [showPlaces, setShowPlaces] = useState(true);
   const [showAreas, setShowAreas] = useState(true);
+  const [showUnsafe, setShowUnsafeState] = useState(() => { try { return localStorage.getItem('weatherproof.unsafe') === '1'; } catch { return false; } });
+  const setShowUnsafe = useCallback((on: boolean) => {
+    setShowUnsafeState(on);
+    try { localStorage.setItem('weatherproof.unsafe', on ? '1' : '0'); } catch { /* private mode */ }
+    if (on) showToast('Unsafe areas on: official flood, tsunami, landslide, liquefaction and lahar zones. Tap a zone for details.', { duration: 6000 });
+  }, [showToast]);
   const [hazardLayer, setHazardLayer] = useState<string | null>(null);
   const overlays = useOverlays(ctrl, {
     placesMinZoom: view === 'places' || survival.on ? 11.5 : 14.5,
-    showPlaces, showAreas: showAreas || survival.on, hazardLayer,
+    showPlaces, showAreas: showAreas || survival.on, hazardLayer, showUnsafe,
     alertsKey: survival.alerts.map((a) => String(a.id)).join(','),
   });
 
@@ -278,7 +284,7 @@ export default function App() {
               </Panel>
             )}
             <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on || navTarget !== null} />
-            <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
+            <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showUnsafe={showUnsafe} onShowUnsafe={setShowUnsafe} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
               threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
             <NavDock view={view} onView={go} onHome={() => go(HOME)} alertCount={survival.alerts.length} hidden={dockHidden} />
             <PickBanner label={pickLabel} onCancel={cancelPick} />
