@@ -23,7 +23,9 @@ const LEVEL: Record<string, string> = { high: 'High', moderate: 'Moderate', low:
 type Nav = (to: { name: string; lat: number; lng: number; reason: string }) => void;
 
 export default function PlanView({ onNavigate }: { onNavigate: Nav }) {
-  const { ctrl, location, startPick } = useApp();
+  const { ctrl, locate, startPick } = useApp();
+  const [locating, setLocating] = useState(false);
+  const [locErr, setLocErr] = useState<string | null>(null);
   const lang = useLang();
   const [list, setList] = useState<Saved[]>(() => readJson<Saved[]>(KEY, []));
   const [openId, setOpenId] = useState<string | null>(() => readJson<Saved[]>(KEY, [])[0]?.id ?? null);
@@ -67,7 +69,14 @@ export default function PlanView({ onNavigate }: { onNavigate: Nav }) {
     const num = (k: 'adults' | 'children' | 'older_adults') => (
       <input className="input" type="number" min={0} max={20} value={h[k]} onChange={(e) => set(k, Math.max(0, Math.min(20, Number(e.target.value) || 0)))} />
     );
-    const pick = () => startPick('Tap your home on the map', (p) => setEditing((cur) => (cur ? { ...cur, lat: p.lat, lng: p.lng, plan: null } : cur)));
+    const pick = () => { setLocErr(null); startPick('Tap your home on the map', (p) => setEditing((cur) => (cur ? { ...cur, lat: p.lat, lng: p.lng, plan: null } : cur))); };
+    const detect = () => {
+      setLocErr(null); setLocating(true);
+      locate()
+        .then((l) => setEditing((cur) => (cur ? { ...cur, lat: l.lat, lng: l.lng, plan: null } : cur)))
+        .catch((e: Error) => setLocErr(e.message))
+        .finally(() => setLocating(false));
+    };
     return (
       <section aria-label="Edit household" className="plan">
         <div className="section plan-form">
@@ -76,9 +85,13 @@ export default function PlanView({ onNavigate }: { onNavigate: Nav }) {
             <b><Icon name="home" className="icon-sm" /> Home</b>
             <span className="hint" style={{ margin: 0 }}>{h.lat != null ? `Pinned at ${h.lat.toFixed(4)}, ${h.lng!.toFixed(4)}` : 'Not pinned yet: the plan is built for this exact spot.'}</span>
             <div className="sim-picks" style={{ margin: 0 }}>
-              <button className="btn btn-primary btn-sm" type="button" onClick={pick}><Icon name="pin" className="icon-sm" />{h.lat != null ? 'Move the pin' : 'Pin my home on the map'}</button>
-              {location && <button className="btn btn-secondary btn-sm" type="button" onClick={() => setEditing({ ...h, lat: location.lat, lng: location.lng, plan: null })}>Use my location</button>}
+              <button className="btn btn-primary btn-sm" type="button" onClick={detect} disabled={locating}>
+                <Icon name="locate" className="icon-sm" />{locating ? 'Finding you…' : 'Detect my location'}
+              </button>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={pick}><Icon name="pin" className="icon-sm" />{h.lat != null ? 'Move the pin on the map' : 'Pin my home on the map'}</button>
             </div>
+            <span className="hint" style={{ margin: 0 }}>At home now? Detect your location. Somewhere else? Tap your home on the map.</span>
+            {locErr && <span className="form-error">{locErr}</span>}
           </div>
           <div className="row3">
             <label>Adults{num('adults')}</label>
