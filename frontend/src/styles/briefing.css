@@ -168,3 +168,7 @@
 .fold-card, .fold-body { min-width: 0; max-width: 100%; }
 .fold-body { overflow-wrap: anywhere; }
 .fold-card > .fold-body { display: block; }
+.event-alarm-block { display: grid; gap: 4px; margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 1.45; }
+.event-alarm-block.safe { background: rgba(46, 157, 106, .12); }
+.event-alarm-block b { display: inline-flex; align-items: center; gap: 6px; }
+.event-alarm-meta { margin: 6px 0 0; color: var(--text-2); }

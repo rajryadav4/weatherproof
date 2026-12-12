@@ -31,6 +31,10 @@ import { DangerAlerts } from './lib/danger';
 import { describe, isHappeningToYou, isRelevant, isUrgent, linkOf, simScenario, simulatorHash } from './lib/live';
 import { autoSimulate, notify, notifyEvent, onLiveEvent, startLive } from './lib/liveStore';
 import EventAlarm, { type Alarm } from './components/EventAlarm';
+import { guidanceFor } from './lib/guidance';
+import { destPoint, runSimulation } from './simulator/api';
+import { decodeScenario, defaultScenario, HAZARD_BY_KEY, type HazardKey } from './simulator/scenario';
+import type { Alert, NearestPlace } from './api';
 import { DEMO_START, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
@@ -121,16 +125,18 @@ export default function App() {
       const sc = simScenario(ev, here)!;
       const title = ev.kind === 'alert' ? (ev.data.headline || ev.data.event || 'Official alert') : `${ev.data.type ?? 'Emergency'} near you`;
       const demo = Boolean(ev.data.demo);
-      const url = `${import.meta.env.BASE_URL}simulator.html#${simulatorHash(sc, title, demo)}`;
+      const url = `${import.meta.env.BASE_URL}?guide=${encodeURIComponent(simulatorHash(sc, title, demo))}`;
       const body = ev.kind === 'alert'
-        ? `${ev.data.sender ? `${ev.data.sender}. ` : ''}Tap to see the danger zone and your safest way out.`
-        : 'Seattle Fire 911 dispatch nearby. Tap to see the danger zone and your safest way out.';
+        ? `${ev.data.sender ? `${ev.data.sender}. ` : ''}Tap to be guided to the nearest safe place.`
+        : 'Seattle Fire 911 dispatch nearby. Tap to be guided to the nearest safe place.';
       void notifyEvent(`${demo && !/^TEST\b/i.test(title) ? 'TEST: ' : ''}${title}`, body, `event-${ev.kind}-${ev.data.id}`, url);
       const detail = ev.kind === 'alert'
         ? [ev.data.sender ?? 'Official alert', ev.data.severity && ev.data.severity !== 'Unknown' && `${ev.data.severity} severity`,
           ev.data.expires && `until ${new Date(ev.data.expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`].filter(Boolean).join(' · ')
         : `Seattle Fire 911 dispatch · ${ev.data.type ?? 'emergency'}`;
-      setAlarm({ id: ev.id, title, body: detail, url, demo, auto: autoSimulate() });
+      const head = ev.kind === 'alert' ? (ev.data.headline || ev.data.event || 'An official alert') : `${ev.data.type ?? 'An emergency'} reported`;
+      const what = `${/near you/i.test(head) ? head : `${head} near you`}. ${guidanceFor(sc.hazard).now}`;
+      setAlarm({ id: ev.id, title, body: detail, url, demo, auto: autoSimulate(), sc, what });
       return;
     }
     if (isUrgent(ev, here)) notify('Weatherproof alert', describe(ev), `alert-${ev.id}`);
@@ -140,6 +146,43 @@ export default function App() {
       ? { actionLabel: 'Open', onAction: () => window.open(link, '_blank', 'noopener'), duration: 9000 }
       : ev.kind === 'alert' ? { actionLabel: 'Alerts', onAction: () => setView('alerts'), duration: 9000 } : { duration: 7000 });
   }), [showToast]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Take me to safety: the event's danger zone on the main map and survival guidance to the nearest safe place.
+  const [guide, setGuide] = useState<{ key: string; title: string; hazard: string; target: Target | null; zone: GeoJSON.FeatureCollection | null; alert: Alert } | null>(null);
+  const startGuide = useCallback(async (sc: { hazard: string; origin: LatLng; event: LatLng; size?: number }, title: string, demo: boolean, place: NearestPlace | null) => {
+    setAlarm(null);
+    if (!hereRef.current) setUserLocation({ lat: sc.origin.lat, lng: sc.origin.lng, source: demo ? 'demo' : 'map' });
+    const toTarget = (p: { name: string; lat: number; lng: number; detail: string; distanceM: number }): Target =>
+      ({ id: `g${p.lat},${p.lng}`, lat: p.lat, lng: p.lng, name: p.name, detail: p.detail, distanceM: p.distanceM, reason: p.detail });
+    const alert = { id: `guide-${Date.now()}`, source: 'weatherproof', event: title, hazard: sc.hazard, hazardLabel: title,
+      severity: 'Severe', urgency: 'Immediate', certainty: null, headline: title, description: null,
+      instruction: guidanceFor(sc.hazard).now, sender: demo ? 'Weatherproof test, not an official source' : null,
+      demo, effective: null, expires: null, url: null, magnitude: null, distanceKm: null } as unknown as Alert;
+    let target: Target | null = place ? toTarget({ name: place.name || place.kindLabel, lat: place.lat, lng: place.lng, detail: place.kindLabel, distanceM: place.distanceM }) : null;
+    setGuide({ key: String(Date.now()), title, hazard: sc.hazard, target, zone: null, alert });
+    try {
+      if (!(sc.hazard in HAZARD_BY_KEY)) return;
+      const base = defaultScenario(sc.hazard as HazardKey);
+      const r = await runSimulation({ ...base, origin: sc.origin, event: sc.event, size: sc.size ?? base.size, mode: 'walk' });
+      const d = r.destination ? destPoint(r.destination) : null;
+      if (!target && d) target = toTarget({ name: d.name, lat: d.lat, lng: d.lng, detail: r.destination!.reason, distanceM: r.route?.distanceM ?? d.distanceM });
+      setGuide((g) => (g ? { ...g, target, zone: r.affected as GeoJSON.FeatureCollection } : g));
+    } catch { /* the zone is optional: guidance still works */ }
+  }, []);
+
+  // A tapped notification opens the app with ?guide=<scenario>: start the guidance right away.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const hash = q.get('guide');
+    if (!hash) return;
+    history.replaceState(history.state, '', `${location.pathname}${location.hash || '#/briefing'}`);
+    const dec = decodeScenario(hash);
+    const p = new URLSearchParams(hash);
+    if (dec?.scenario.origin && dec.scenario.event) {
+      void startGuide({ hazard: dec.scenario.hazard, origin: dec.scenario.origin, event: dec.scenario.event, size: dec.scenario.size },
+        p.get('t') ?? 'Emergency near you', p.get('live') === 'test', null);
+    }
+  }, [startGuide]);
 
   // Survival mode's guidance needs a danger notifier; nothing else in this app raises one.
   const danger = useMemo(() => new DangerAlerts(() => undefined), []);
@@ -284,7 +327,7 @@ export default function App() {
     prefs, setPrefs, places, setPlaces, trips: [], addTrip: () => undefined,
   } : null;
 
-  const dockHidden = survival.on || navTarget !== null;
+  const dockHidden = survival.on || navTarget !== null || guide !== null;
   useEffect(() => {
     document.body.dataset.view = view;
     document.body.classList.toggle('no-dock', dockHidden);
@@ -300,7 +343,10 @@ export default function App() {
       {services && (
         <AppContext.Provider value={services}>
           <div className={`app${survival.on ? ' in-survival' : ''}`}>
-            {survival.on ? (
+            {guide ? (
+              <SurvivalView key={guide.key} hazard={guide.hazard} hazardLabel={guide.title} alert={guide.alert} preset={guide.target}
+                zone={guide.zone} otherAlerts={[]} danger={danger} onExit={() => setGuide(null)} closures={closures} />
+            ) : survival.on ? (
               <SurvivalView hazard={survival.hazard} hazardLabel={survival.label} alert={survival.alert}
                 otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} closures={closures} />
             ) : navTarget ? (
@@ -324,14 +370,14 @@ export default function App() {
                 )}
               </Panel>
             )}
-            <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on || navTarget !== null} />
+            <TopBar onHelp={() => openLayer('help')} hideHelp={survival.on || navTarget !== null || guide !== null} />
             <MapTools showAreas={showAreas} onShowAreas={setShowAreas} showUnsafe={showUnsafe} onShowUnsafe={setShowUnsafe} showWebFinds={showWebFinds} onShowWebFinds={setShowWebFinds} webFindCount={webFinds.length} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
               threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
             <NavDock view={view} onView={go} onHome={() => go(HOME)} alertCount={survival.alerts.length} hidden={dockHidden} />
             <PickBanner label={pickLabel} onCancel={cancelPick} />
             <HelpSheet open={helpOpen} onClose={closeHelp} onSafePlace={() => setView('places')} />
             <Toast toast={toast} onClose={closeToast} />
-            {alarm && <EventAlarm alarm={alarm} onClose={() => setAlarm(null)} />}
+            {alarm && <EventAlarm alarm={alarm} onClose={() => setAlarm(null)} onTakeMe={(a, place) => void startGuide(a.sc, a.title, a.demo, place)} />}
           </div>
         </AppContext.Provider>
       )}

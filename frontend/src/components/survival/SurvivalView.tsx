@@ -32,11 +32,13 @@ interface Props {
   preset?: Target | null;
   /** Road closures found on the web: a route that passes one offers a detour. */
   closures?: { lat: number; lng: number; title: string }[];
+  /** An event's simulated danger zone (Take me to safety), drawn instead of the demo circle. */
+  zone?: GeoJSON.FeatureCollection | null;
 }
 
 let planSeq = 0;
 
-export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null, closures = [] }: Props) {
+export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, danger, onExit, mode = 'survival', preset = null, closures = [], zone = null }: Props) {
   const { ctrl, location } = useApp();
   const nearest = useNearestPlaces(location, hazard, 4);
   const safeAreas = useSafeAreas(location, hazard);
@@ -127,10 +129,11 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
 
   useEffect(() => {
     // A DEMO alert has no official area: shade a circle around the user so the map shows what "danger here" means.
+    if (zone) { ctrl.setDangerArea(zone); return; }
     if (alert?.demo && location) {
       ctrl.setDangerArea({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circleRing(location, 450)] } }] });
     } else ctrl.setDangerArea(null);
-  }, [ctrl, alert, location]);
+  }, [ctrl, alert, location, zone]);
 
   useEffect(() => {
     if (!location) return;
