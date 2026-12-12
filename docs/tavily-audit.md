@@ -14,6 +14,7 @@ feeds and to keep them current.
 | Help centers, road closures (List) | Tavily Search + Extract | **Tavily, crawl-first** | Crawled official pages go in first; rows are geocoded and refreshed in the background. |
 | Safe places: open help centers | Was: OSM + City GIS only | **Tavily List (new section)** | OSM/GIS say where a building is, not whether it is open today. Tavily-sourced open centers now show on Safe places. |
 | Profiles (Entity), Research | Tavily | **Tavily** | Already Tavily. |
+| Rumor check | Tavily Search + Extract, crawled pages, official alerts | **Tavily (new)** | Fact-checks a claim; true/false needs an official source or two independent sites (`factcheck.py`). |
 | NWS alerts, USGS quakes, FEMA IPAWS | Official APIs (CAP, GeoJSON) | Keep | Real-time, polygons and coordinates, machine-readable. A web page about the same alert is slower and less exact. |
 | Seattle Fire 911, SPD calls | data.seattle.gov (Socrata) | Keep | Structured records with coordinates, minutes old. |
 | Hazard outlook (NOAA, NASA EONET, GDACS, SPC, WPC, tsunami.gov, Open-Meteo, NWPS) | Official APIs and feeds | Keep | Forecast numbers and geometries. Tavily returns pages, not grids. |
@@ -26,8 +27,8 @@ feeds and to keep them current.
 
 | Source | How | Every |
 |---|---|---|
-| City of Seattle emergency alerts (alert.seattle.gov) | follow new posts | 20 min |
-| Seattle City Light outages page | re-read, diff | 15 min |
+| City of Seattle emergency alerts (alert.seattle.gov) | follow new posts | 10 min |
+| Seattle City Light outages page | re-read, diff | 5 min |
 | City Light news (powerlines.seattle.gov) | follow new posts | 60 min |
 | SDOT blog | follow new posts | 30 min |
 | WSDOT blog | follow new posts | 60 min |
@@ -44,7 +45,7 @@ How it stays up to date without wasting credits:
 - Extract runs in batches of up to 20 URLs, `basic` first and `advanced` only for the pages that failed. A refused
   (434) or failed run keeps the last copy and backs off. The first run is a baseline with no change events.
   Dead links are dropped and posts older than 60 days are pruned. State lives in `data/backend/crawl/state.json`.
-- Cost at the default schedule: about 150 to 250 basic Extract credits a day. `CRAWL_CADENCE_SCALE=2` halves it, and
+- Cost at the default schedule: about 450 to 550 basic Extract credits a day (the 5-minute outage page is about 290 of them). `CRAWL_CADENCE_SCALE=2` halves it, and
   `CRAWL_DISABLED=1` turns the crawler off.
 
 ## Hosting note
@@ -52,3 +53,9 @@ How it stays up to date without wasting credits:
 The Render free plan sleeps when idle and loses its disk on redeploy, so the crawler starts again from a new baseline
 after a redeploy. For an always-current crawl, run the API on a plan that stays awake (or call
 `POST /api/crawl/run` from a scheduled job) and keep `data/backend/crawl/` on a persistent disk.
+
+## Real time
+
+Tavily has no webhooks or subscriptions (request/response only; streaming exists for Research). Weatherproof polls on a
+schedule and pushes every change to the app over Server-Sent Events (`GET /api/stream`, see the README), so a new
+official alert, 911 call, crawled page or news item reaches open apps within a second of the server seeing it.

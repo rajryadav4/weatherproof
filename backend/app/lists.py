@@ -31,7 +31,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config, crawler, geocode, llm, tavily_client
+from . import config, crawler, events, geocode, llm, tavily_client
 
 log = logging.getLogger("weatherproof.lists")
 CACHE_SECONDS = 3600
@@ -213,6 +213,8 @@ async def build(slug: str, refresh: bool = False) -> dict:
         "model": llm.MODEL, "cached": False,
     }
     _cache[slug] = (time.monotonic(), result)
+    events.publish("list", {"slug": slug, "title": spec.title, "rows": len(rows),
+                            "mapped": sum(1 for r in rows if "lat" in r), "asOf": result["asOf"]})
     return result
 
 

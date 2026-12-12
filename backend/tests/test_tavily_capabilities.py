@@ -224,7 +224,7 @@ def test_research_start_reuses_and_polls(fake):
 
 def test_status_lists_all_capabilities():
     body = TestClient(app).get("/api/tavily/status").json()
-    assert [c["capability"] for c in body["capabilities"]] == ["crawl", "search", "monitor", "list", "entity", "research"]
+    assert [c["capability"] for c in body["capabilities"]] == ["crawl", "search", "monitor", "list", "entity", "factcheck", "research"]
     assert body["model"].startswith("claude-opus-")
 
 
@@ -232,6 +232,8 @@ def test_endpoints_offline_are_503():
     c = TestClient(app)
     assert c.get("/api/lists/help-centers").status_code == 503
     assert c.post("/api/entity", json={"name": "Mary's Place"}).status_code == 503
+    assert c.post("/api/rumor-check", json={"claim": "West Seattle Bridge is closed"}).status_code == 503
+    assert c.post("/api/rumor-check", json={"claim": "no"}).status_code == 422
     assert c.post("/api/research", json={"lat": 47.6, "lng": -122.3, "topic": "heat"}).status_code == 503
     assert c.get("/api/lists/nope").status_code == 422
     assert c.get("/api/monitor").json()["enabled"] is False

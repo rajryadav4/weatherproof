@@ -30,6 +30,7 @@ Tavily and what keeps its official API). The capabilities stack, and the crawler
            └─▶ List ────┤   open help centers ──▶ Safe places map, Entity profiles
   Search ───────────────┼─▶  Live briefing (Claude Opus, every point cited)
   Crawl (fresh pages) ──┘
+  Crawl + Search ───────────▶ Rumor check (verdict on a claim, evidence for and against)
   Research                  a deep, cited preparedness report for your area
 ```
 
@@ -40,11 +41,31 @@ Tavily and what keeps its official API). The capabilities stack, and the crawler
 | **Monitor** | Watches sources and flags what changed: the crawler's new and changed official pages, plus search monitors on outage, closure, smoke/heat and shelter news (new URL = alert, `max_age_hours` = cadence). First run is the baseline; a 434 refusal keeps the snapshot. Changes feed the briefing. | `backend/app/monitor.py` |
 | **List** | A current, structured list: open cooling/warming centers and shelters, and current road closures. Fixed inclusion rule, columns and cap; crawled official pages first, then 5 search angles and the list pages read in full; Claude pulls rows that each cite a source; rows merged by identity and geocoded onto the Safe places map; rebuilt in the background; says how it stopped and what it likely missed. | `backend/app/lists.py` |
 | **Entity** | Profiles a person or organization. Identifies first (name + its own domain must agree, otherwise returns the candidates), then extracts the entity's own pages and fills each field with a source. Empty stays empty. | `backend/app/entity.py` |
+| **Rumor check** | Fact-checks something people are saying ("the West Seattle Bridge is closed"). Evidence: active official alerts for your point, crawled official pages that match the claim, two searches (news + web, official domains preferred, `max_age_hours=0`) and Extract on the top official result. Claude gives a verdict (true, false, misleading, outdated, unverified) and quotes the evidence for and against. In code: uncited evidence is dropped, and true or false needs an official source or two independent sites, otherwise the verdict becomes unverified. | `backend/app/factcheck.py` |
 | **Research** | Deep, cited research. Tavily `research()` (`mini`, or `pro` for multi-agent) with the place, official-sources-first direction and the alerts already active, so it builds on what we know. | `backend/app/research.py` |
 
 Endpoints: `GET /api/tavily/status`, `GET /api/crawl`, `POST /api/crawl/run`, `GET /api/help-centers/live`, `GET /api/monitor`, `POST /api/monitor/run`, `GET /api/lists/{help-centers|road-closures}`,
-`POST /api/entity`, `POST /api/research`, `GET /api/research/{id}`. In the app, the **Tavily** tab shows all five, and
+`POST /api/entity`, `POST /api/rumor-check`, `POST /api/research`, `GET /api/research/{id}`. In the app, the **Tavily** tab shows all of them, and
 the briefing shows which capabilities fed it. Check the Claude path with `backend/scripts/check_llm.py`.
+
+## Live updates (push)
+
+Tavily and the official feeds only answer when asked, so the backend does the asking (alert feeds every 1 to 5 minutes, the
+Tavily crawler and monitors on their own schedules) and **pushes** what changed to every open app over Server-Sent
+Events: `GET /api/stream`.
+
+| Event | From | When |
+|---|---|---|
+| `alert` | NWS, USGS, FEMA IPAWS (Washington only) | a new alert, or one that ended |
+| `incident` | Seattle Fire 911 | a new dispatch |
+| `page` | Tavily Crawl | a new official post or a changed status page |
+| `news` | Tavily Monitor | a new matching news or agency page |
+| `list` | Tavily List | the help-centers list was rebuilt |
+
+The app filters by your location (coordinates never go into the stream URL). An alert covering you refreshes Alerts
+at once, shows a toast and, if you allow it, a system notification while the app is in the background. News and pages
+show in the Live feed on the Tavily tab, and the briefing offers an update when something new would change it.
+Reconnects resume with `Last-Event-ID`; `GET /api/stream/recent` lists the last events.
 
 ## How the briefing works
 

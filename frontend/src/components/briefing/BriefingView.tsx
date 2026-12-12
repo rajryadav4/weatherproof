@@ -7,6 +7,8 @@ import { api, errorMessage, type Briefing } from '../../api';
 import { useApp } from '../../context';
 import { DEMO_START } from '../../lib/geo';
 import { relativeTime } from '../../lib/format';
+import { affectsBriefing, describe } from '../../lib/live';
+import { useLive } from '../../lib/liveStore';
 import LocationBar from '../LocationBar';
 import { CapTag } from '../tavily/TavilyView';
 import { Icon } from '../ui';
@@ -40,6 +42,11 @@ export default function BriefingView({ onAlerts, onPlaces, onTavily }: { onAlert
 
   useEffect(() => { load(); return () => ctrl.current?.abort(); }, [load]);
 
+  // Live updates that arrived after this briefing was written and would change it.
+  const live = useLive();
+  const written = data ? Date.parse(data.generatedAt.replace(/([+-]\d\d)(\d\d)$/, '$1:$2')) : Date.now();
+  const newer = live.events.filter((e) => Date.parse(e.at) > written && affectsBriefing(e, location));
+
   const status = data ? STATUS[data.status] : null;
   return (
     <section aria-label="Live briefing" className="briefing">
@@ -70,6 +77,14 @@ export default function BriefingView({ onAlerts, onPlaces, onTavily }: { onAlert
           </button>
         )}
       </div>
+
+      {data && newer.length > 0 && (
+        <div className="section brief-newer" role="status">
+          <span className="live-dot" aria-hidden="true" />
+          <span><b>{newer.length} live update{newer.length > 1 ? 's' : ''} since this briefing.</b> {describe(newer[0])}</span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={load} disabled={loading}>{loading ? 'Updating…' : 'Update'}</button>
+        </div>
+      )}
 
       {data?.sections.map((s) => (
         <article key={s.topic} className="section brief-card">

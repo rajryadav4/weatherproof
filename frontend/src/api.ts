@@ -437,7 +437,7 @@ export interface Briefing {
 }
 
 // ---- Tavily capabilities: Search, Monitor, List, Entity, Research ----
-export type TavilyCapabilityKey = 'crawl' | 'search' | 'monitor' | 'list' | 'entity' | 'research';
+export type TavilyCapabilityKey = 'crawl' | 'search' | 'monitor' | 'list' | 'entity' | 'factcheck' | 'research';
 
 export interface CrawlSource {
   id: string; name: string; kind: 'feed' | 'page' | 'site'; url: string; topics: string[]; cadenceMinutes: number; pages: number;
@@ -476,6 +476,19 @@ export interface EntityProfile {
   pagesRead?: string[]; unreadPages?: string[]; note?: string; model?: string; cached: boolean;
 }
 
+export type RumorVerdict = 'true' | 'false' | 'misleading' | 'outdated' | 'unverified';
+export interface RumorEvidence {
+  stance: 'supports' | 'contradicts' | 'context'; quote: string; title: string; url: string | null; site: string;
+  official: boolean; kind: string; published: string | null;
+}
+export interface RumorCheck {
+  query: string; claim: string; verdict: RumorVerdict; summary: string; whatToDo: string; evidence: RumorEvidence[];
+  downgraded: string | null; droppedEvidence: number;
+  grounding: { independentSites: number; official: number; sourcesRead: number };
+  stack: { alerts: number; crawled: number; web: number };
+  asOf: string; note: string | null; model: string; cached: boolean;
+}
+
 export type ResearchTopic = 'earthquake' | 'heat' | 'smoke' | 'outage' | 'flood' | 'winter_storm';
 export interface ResearchStart { requestId: string; topic: ResearchTopic; label: string; reused: boolean }
 export interface ResearchResult {
@@ -495,6 +508,8 @@ export const api = {
   monitorRun: () => post<MonitorStatus>('/api/monitor/run', {}),
   list: (slug: ListSlug, refresh = false, signal?: AbortSignal) => get<TavilyList>(`/api/lists/${slug}${refresh ? '?refresh=true' : ''}`, signal),
   entity: (body: { name: string; hint?: string; website?: string }, signal?: AbortSignal) => post<EntityProfile>('/api/entity', body, signal),
+  rumorCheck: (claim: string, at?: { lat: number; lng: number }, signal?: AbortSignal) =>
+    post<RumorCheck>('/api/rumor-check', at ? { claim, ...pt(at, 3) } : { claim }, signal),
   researchStart: (topic: ResearchTopic, lat: number, lng: number, depth: 'mini' | 'pro' = 'mini') =>
     post<ResearchStart>('/api/research', { ...pt({ lat, lng }, 3), topic, depth }),
   research: (id: string, signal?: AbortSignal) => get<ResearchResult>(`/api/research/${encodeURIComponent(id)}`, signal),

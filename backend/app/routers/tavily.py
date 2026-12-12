@@ -8,6 +8,7 @@
   POST /api/monitor/run              Monitor: check every watched source now
   GET  /api/lists/{slug}             List: a current, structured, deduplicated list (help-centers, road-closures)
   POST /api/entity                   Entity: a profile of one organization or place
+  POST /api/rumor-check              Rumor check: a verdict on a claim, with the evidence for and against
   POST /api/research                 Research: start a deep, cited report for a point
   GET  /api/research/{request_id}    Research: poll it
 Search lives in the briefing (POST /api/briefing).
@@ -22,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from fastapi import Query
 
-from .. import crawler, entity, lists, llm, monitor, research, tavily_client
+from .. import crawler, entity, factcheck, lists, llm, monitor, research, tavily_client
 from .alerts import Location, active_alerts
 
 router = APIRouter(tags=["tavily"])
@@ -43,6 +44,10 @@ CAPABILITIES = [
      "feeds": ["briefing", "entity"]},
     {"capability": "entity", "label": "Entity", "what": "Profiles a person or organization",
      "here": "Tap a help center or safe place for a sourced profile: who runs it, address, phone, hours.",
+     "feeds": []},
+    {"capability": "factcheck", "label": "Rumor check", "what": "Checks a claim against the evidence",
+     "here": "Type something you heard (a closure, an outage, unsafe water). Official alerts, crawled official pages "
+             "and two searches decide true, false, misleading, outdated or unverified, with the receipts.",
      "feeds": []},
     {"capability": "research", "label": "Research", "what": "Deep, cited research",
      "here": "A cited preparedness report for your area: earthquake, heat, smoke, outages, floods, snow.",
@@ -127,6 +132,24 @@ class EntityQuery(BaseModel):
 async def get_entity(body: EntityQuery) -> dict:
     try:
         return await entity.profile(body.name, body.hint, body.website)
+    except Exception as exc:  # noqa: BLE001
+        raise _tavily_errors(exc) from exc
+
+
+class RumorQuery(BaseModel):
+    claim: str = Field(..., min_length=8, max_length=300)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+
+
+@router.post("/rumor-check")
+async def rumor_check(body: RumorQuery) -> dict:
+    alerts, area = [], ""
+    if body.lat is not None and body.lng is not None:
+        alerts = active_alerts(Location(lat=body.lat, lng=body.lng), Response()).get("alerts", [])
+        area = f"{body.lat:.2f},{body.lng:.2f}"
+    try:
+        return await factcheck.check_claim(body.claim, alerts, area)
     except Exception as exc:  # noqa: BLE001
         raise _tavily_errors(exc) from exc
 

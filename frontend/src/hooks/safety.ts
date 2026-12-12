@@ -10,6 +10,8 @@ import { FALLBACK_HAZARDS } from '../lib/hazards';
 import type { LatLng } from '../lib/geo';
 
 export const ALERT_POLL_MS = 60_000;
+/** Dispatch this window event to reload the active alerts now (live updates do). */
+export const ALERTS_REFRESH = 'wp:alerts-refresh';
 
 /** Hazard list from GET /api/hazards, falling back to the built-in taxonomy. */
 export function useHazards(): Hazard[] {
@@ -56,11 +58,14 @@ export function useActiveAlerts(location: LatLng | null): AlertsState {
     const timer = window.setInterval(load, ALERT_POLL_MS);
     const onVisible = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVisible);
+    // A live alert event (GET /api/stream) refreshes right away instead of waiting for the next poll.
+    window.addEventListener(ALERTS_REFRESH, load);
     return () => {
       stopped = true;
       ctrl.abort();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(ALERTS_REFRESH, load);
     };
   }, [lat, lng]);
 

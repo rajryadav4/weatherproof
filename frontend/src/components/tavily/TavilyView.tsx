@@ -4,26 +4,30 @@
 //   Monitor  -> watched official pages and searches; what changed feeds the briefing
 //   List     -> current help centers and road closures; rows feed the briefing and open Entity profiles
 //   Entity   -> a sourced profile of a help center, agency or utility
+//   Rumor check -> a verdict on something people are saying, with the evidence for and against
 //   Research -> a deep, cited preparedness report for where you are
 // Styles: styles/tavily.css.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  api, errorMessage, type CrawlStatus, type EntityProfile, type ListRow, type ListSlug, type MonitorStatus, type ResearchResult,
+  api, errorMessage, type CrawlStatus, type EntityProfile, type ListRow, type ListSlug, type MonitorStatus, type ResearchResult, type RumorCheck,
+  type RumorVerdict,
   type ResearchTopic, type TavilyCapabilityKey, type TavilyList, type TavilyStatus,
 } from '../../api';
 import { useApp } from '../../context';
 import { DEMO_START } from '../../lib/geo';
 import { relativeTime } from '../../lib/format';
+import { describe, linkOf } from '../../lib/live';
+import { askNotify, notifyAllowed, notifySupported, useLive } from '../../lib/liveStore';
 import { parseMarkdown, type Inline } from '../../lib/markdown';
 import More from '../More';
 import { Icon } from '../ui';
 
 export const CAP_ICON: Record<TavilyCapabilityKey, string> = {
-  crawl: 'map', search: 'search', monitor: 'bell', list: 'layers', entity: 'user', research: 'info',
+  crawl: 'map', search: 'search', monitor: 'bell', list: 'layers', entity: 'user', factcheck: 'check', research: 'info',
 };
 const CAP_LABEL: Record<TavilyCapabilityKey, string> = {
-  crawl: 'Crawl', search: 'Search', monitor: 'Monitor', list: 'List', entity: 'Entity', research: 'Research',
+  crawl: 'Crawl', search: 'Search', monitor: 'Monitor', list: 'List', entity: 'Entity', factcheck: 'Rumor check', research: 'Research',
 };
 
 /** A small "Tavily <capability>" tag, used on every card here and on the briefing. */
@@ -55,7 +59,7 @@ function StackHero({ status }: { status: TavilyStatus | null }) {
   return (
     <div className="section tv-hero">
       <h2>Powered by Tavily, written by Claude</h2>
-      <p className="hint">Six Tavily capabilities, stacked so each one feeds the next. The crawler keeps the data current:</p>
+      <p className="hint">Seven Tavily capabilities, stacked so each one feeds the next. The crawler keeps the data current:</p>
       <div className="tv-flow" aria-label="Crawl feeds Monitor and List">
         <div className="tv-flow-in"><CapTag cap="crawl" /></div>
         <span className="tv-arrow" aria-hidden="true">→</span>
@@ -75,6 +79,8 @@ function StackHero({ status }: { status: TavilyStatus | null }) {
         <span className="tv-arrow" aria-hidden="true">→</span>
         <div className="tv-flow-in"><CapTag cap="entity" /></div>
         <span className="tv-plus" aria-hidden="true">+</span>
+        <div className="tv-flow-in"><CapTag cap="factcheck" /></div>
+        <span className="tv-plus" aria-hidden="true">+</span>
         <div className="tv-flow-in"><CapTag cap="research" /></div>
       </div>
       {status && !status.enabled && <p className="form-error">{status.note}</p>}
@@ -91,6 +97,52 @@ function StackHero({ status }: { status: TavilyStatus | null }) {
   );
 }
 
+// ---------------------------------------------------------------- Live feed (pushed from GET /api/stream)
+
+const LIVE_WORD = { off: 'Off', connecting: 'Connecting…', live: 'Live', retrying: 'Reconnecting…' } as const;
+const KIND_TAG = { alert: 'Official alert', incident: 'Seattle Fire 911', page: 'Official page', news: 'News', list: 'List' } as const;
+
+function LiveCard() {
+  const live = useLive();
+  const [allowed, setAllowed] = useState(notifyAllowed());
+  return (
+    <article className="section tv-card tv-live" aria-label="Live updates">
+      <div className="tv-card-head">
+        <span className={`live-state is-${live.status}`}><span className={live.status === 'live' ? 'live-dot' : 'live-dot is-offline'} aria-hidden="true" />{LIVE_WORD[live.status]}</span>
+        {notifySupported() && (allowed
+          ? <small className="hint">Notifications on</small>
+          : <button className="link" type="button" onClick={() => askNotify().then(setAllowed)}>Notify me about alerts</button>)}
+      </div>
+      <h3>Live updates</h3>
+      <p className="hint">Official alerts, 911 calls near you and new official pages arrive here the moment the server sees them. No refresh needed.</p>
+      {live.events.length === 0
+        ? <p className="ok-note">{live.status === 'live' ? 'Listening. Nothing new since you opened the app.' : 'Not connected.'}</p>
+        : (
+          <ul className="tv-changes">
+            {live.events.slice(0, 8).map((e) => {
+              const link = linkOf(e);
+              return (
+                <li key={e.id}>
+                  <span className={`tv-kind live-${e.kind}`}>{KIND_TAG[e.kind]}</span>{' '}
+                  {link ? <a href={link} target="_blank" rel="noreferrer">{describe(e)}</a> : <span>{describe(e)}</span>}
+                  <small> · {relativeTime(e.at)}</small>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+    </article>
+  );
+}
+
+/** Reload `load` when a live event of one of these kinds arrives. */
+function useReloadOn(kinds: string[], load: () => void) {
+  const live = useLive();
+  const top = live.events.find((e) => kinds.includes(e.kind))?.id;
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } if (top) load(); }, [top]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 // ---------------------------------------------------------------- Crawl
 
 const KIND_WORD = { feed: 'Follows new posts', page: 'Re-reads the page', site: 'Maps the site' } as const;
@@ -99,13 +151,9 @@ function CrawlCard() {
   const [data, setData] = useState<CrawlStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const c = new AbortController();
-    const load = () => api.crawl(c.signal).then(setData).catch((e) => { if (!c.signal.aborted) setError(errorMessage(e, 'the crawler')); });
-    load();
-    const t = window.setInterval(load, 60_000);  // the crawler runs in the background: keep this card current
-    return () => { c.abort(); window.clearInterval(t); };
-  }, []);
+  const load = useCallback(() => { api.crawl().then(setData).catch((e) => setError(errorMessage(e, 'the crawler'))); }, []);
+  useEffect(() => { load(); }, [load]);
+  useReloadOn(['page'], load);  // pushed when the crawler finds a new or changed page
   const runNow = () => {
     setBusy(true); setError(null);
     api.crawlRun().then(setData).catch((e) => setError(errorMessage(e, 'the crawler'))).finally(() => setBusy(false));
@@ -154,11 +202,9 @@ function MonitorCard() {
   const [data, setData] = useState<MonitorStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const c = new AbortController();
-    api.monitor(c.signal).then(setData).catch((e) => { if (!c.signal.aborted) setError(errorMessage(e, 'the monitor')); });
-    return () => c.abort();
-  }, []);
+  const reload = useCallback(() => { api.monitor().then(setData).catch((e) => setError(errorMessage(e, 'the monitor'))); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  useReloadOn(['page', 'news'], reload);
   const runNow = () => {
     setBusy(true); setError(null);
     api.monitorRun().then(setData).catch((e) => setError(errorMessage(e, 'the monitor'))).finally(() => setBusy(false));
@@ -341,6 +387,70 @@ function ListCard() {
   );
 }
 
+// ---------------------------------------------------------------- Rumor check
+
+const VERDICT: Record<RumorVerdict, { word: string; icon: string }> = {
+  true: { word: 'True', icon: 'check' }, false: { word: 'False', icon: 'alert' }, misleading: { word: 'Misleading', icon: 'alert' },
+  outdated: { word: 'Outdated', icon: 'info' }, unverified: { word: 'Unverified', icon: 'info' },
+};
+const STANCE = { supports: 'Supports', contradicts: 'Contradicts', context: 'Context' } as const;
+const RUMOR_EXAMPLES = ['The West Seattle Bridge is closed', 'Tap water in Seattle is unsafe to drink', 'Seattle libraries are open as cooling centers today'];
+
+function RumorCard() {
+  const { location } = useApp();
+  const [claim, setClaim] = useState('');
+  const [result, setResult] = useState<RumorCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (text: string) => {
+    const c = text.trim();
+    if (c.length < 8) { setError('Type a little more: what did you hear?'); return; }
+    setClaim(c); setBusy(true); setError(null); setResult(null);
+    api.rumorCheck(c, location ?? undefined).then(setResult).catch((e) => setError(errorMessage(e, 'the rumor check'))).finally(() => setBusy(false));
+  };
+  const v = result ? VERDICT[result.verdict] : null;
+  return (
+    <Card cap="factcheck" title="Heard something? Check it" sub="Checks a claim against official alerts, official pages the crawler keeps current, and the web. True or false needs an official source or two independent sites.">
+      <form className="tv-form" onSubmit={(e) => { e.preventDefault(); run(claim); }}>
+        <input className="input" value={claim} maxLength={300} onChange={(e) => setClaim(e.target.value)} placeholder="e.g. I-5 is closed at the ship canal" aria-label="What did you hear?" />
+        <button className="btn btn-secondary btn-sm" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Check'}</button>
+      </form>
+      {!result && !busy && (
+        <div className="tv-tabs">{RUMOR_EXAMPLES.map((ex) => <button key={ex} type="button" className="tv-chip" onClick={() => run(ex)}>{ex}</button>)}</div>
+      )}
+      {busy && <p className="hint">Reading official alerts and pages, searching news and the web, then weighing the evidence…</p>}
+      {busy && <div className="skeleton skeleton-sm" aria-hidden="true" />}
+      {error && <p className="form-error">{error}</p>}
+      {result && v && (
+        <div className={`tv-rumor is-${result.verdict}`} role="region" aria-label={`Verdict: ${v.word}`}>
+          <p className="tv-verdict"><Icon name={v.icon} className="icon-sm" /><b>{v.word}</b><span>“{result.claim}”</span></p>
+          <p>{result.summary}</p>
+          <p><b>What to do:</b> {result.whatToDo}</p>
+          {result.downgraded && <p className="hint">{result.downgraded}</p>}
+          <p className="hint">{result.grounding.independentSites} independent site{result.grounding.independentSites === 1 ? '' : 's'} take a side
+            {' '}({result.grounding.official} official) · {result.grounding.sourcesRead} sources read
+            {result.stack.alerts ? ` · ${result.stack.alerts} active alerts` : ''}{result.stack.crawled ? ` · ${result.stack.crawled} crawled official pages` : ''}
+            {result.cached ? ' · cached' : ''}</p>
+          {result.evidence.length > 0 && (
+            <ul className="tv-evidence">
+              {result.evidence.map((e, i) => (
+                <li key={`${e.url}-${i}`} className={`is-${e.stance}`}>
+                  <span className="tv-kind">{STANCE[e.stance]}</span>{e.official && <span className="tv-kind is-official">Official</span>}{' '}
+                  “{e.quote}”{' '}
+                  {e.url ? <a className="tv-src" href={e.url} target="_blank" rel="noreferrer" title={e.title}>{e.site || 'source'}</a> : <small>{e.site}</small>}
+                  {e.published && <small> · {relativeTime(e.published)}</small>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {result.note && <p className="hint">{result.note}</p>}
+          <button className="link" type="button" onClick={() => { setResult(null); setClaim(''); }}>Check something else</button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- Research
 
 const TOPICS: { topic: ResearchTopic; label: string }[] = [
@@ -436,10 +546,12 @@ export default function TavilyView() {
   return (
     <section aria-label="Tavily" className="tavily">
       <StackHero status={status} />
+      <LiveCard />
       <CrawlCard />
       <MonitorCard />
       <ListCard />
       <EntityLookup />
+      <RumorCard />
       <ResearchCard />
     </section>
   );

@@ -1,0 +1,82 @@
+// Live updates from GET /api/stream (backend/app/events.py): the rules for what matters to you. Pure functions, so they
+// can be tested (tests/live.test.ts). The connection itself is in liveStore.ts.
+
+export type LiveKind = 'alert' | 'incident' | 'page' | 'news' | 'list';
+
+export interface AlertData {
+  id: number; source: string; event: string | null; headline: string | null; severity: string | null; urgency: string | null;
+  sender: string | null; bbox: [number, number, number, number] | null; ended: boolean; reason: string | null; expires: string | null;
+}
+export interface IncidentData { id: string; type: string | null; lat: number; lng: number; time: string; source: string }
+export interface PageData { type: 'new' | 'changed'; url: string; title: string; excerpt: string; sourceName: string; topics: string[]; site: string; published: string | null }
+export interface NewsData { url: string; title: string; excerpt: string; monitor: string; topic: string; site: string }
+export interface ListData { slug: string; title: string; rows: number; mapped: number; asOf: string }
+
+export type LiveEvent =
+  | { id: number; kind: 'alert'; at: string; data: AlertData }
+  | { id: number; kind: 'incident'; at: string; data: IncidentData }
+  | { id: number; kind: 'page'; at: string; data: PageData }
+  | { id: number; kind: 'news'; at: string; data: NewsData }
+  | { id: number; kind: 'list'; at: string; data: ListData };
+
+export interface Here { lat: number; lng: number }
+
+/** Seattle Fire calls this close count as near you. */
+export const INCIDENT_NEAR_M = 1000;
+const SERIOUS = new Set(['Extreme', 'Severe']);
+
+const metres = (a: Here, b: Here) => {
+  const R = 6371000;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+/** True when an alert's box covers the point. An alert without a shape covers you only if it is serious. */
+export function alertCovers(a: AlertData, here: Here | null): boolean {
+  if (!here) return SERIOUS.has(a.severity ?? '');
+  if (!a.bbox) return SERIOUS.has(a.severity ?? '');
+  const [w, s, e, n] = a.bbox;
+  return here.lng >= w && here.lng <= e && here.lat >= s && here.lat <= n;
+}
+
+/** Should this event interrupt you (a toast)? City-wide web updates do; alerts and 911 calls only near you. */
+export function isRelevant(ev: LiveEvent, here: Here | null): boolean {
+  switch (ev.kind) {
+    case 'alert': return alertCovers(ev.data, here);
+    case 'incident': return !!here && metres(here, ev.data) <= INCIDENT_NEAR_M;
+    case 'page': return ev.data.type === 'new' || ev.data.topics.includes('outages');
+    case 'news': return true;
+    case 'list': return false;
+  }
+}
+
+/** Worth a system notification when the app is in the background: a new alert that covers you. */
+export function isUrgent(ev: LiveEvent, here: Here | null): boolean {
+  return ev.kind === 'alert' && !ev.data.ended && alertCovers(ev.data, here);
+}
+
+/** Does this event change what the briefing would say? */
+export function affectsBriefing(ev: LiveEvent, here: Here | null): boolean {
+  return ev.kind === 'page' || ev.kind === 'news' || (ev.kind === 'alert' && alertCovers(ev.data, here));
+}
+
+/** One plain line for a toast or the live feed. */
+export function describe(ev: LiveEvent): string {
+  switch (ev.kind) {
+    case 'alert': {
+      const what = ev.data.headline || ev.data.event || 'Official alert';
+      return ev.data.ended ? `Ended: ${ev.data.event ?? what}` : `${ev.data.sender ? `${ev.data.sender}: ` : ''}${what}`;
+    }
+    case 'incident': return `Seattle Fire 911 nearby: ${ev.data.type ?? 'call'}`;
+    case 'page': return `${ev.data.type === 'new' ? 'New' : 'Updated'} on ${ev.data.sourceName}: ${ev.data.title}`;
+    case 'news': return `News: ${ev.data.title}`;
+    case 'list': return `${ev.data.title}: ${ev.data.rows} places, ${ev.data.mapped} on the map`;
+  }
+}
+
+/** The link to open for an event, if any. */
+export function linkOf(ev: LiveEvent): string | null {
+  return ev.kind === 'page' || ev.kind === 'news' ? ev.data.url : null;
+}

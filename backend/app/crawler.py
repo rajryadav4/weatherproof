@@ -32,7 +32,7 @@ import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import config, tavily_client
+from . import config, events as live, tavily_client
 
 log = logging.getLogger("weatherproof.crawler")
 
@@ -75,9 +75,9 @@ class Source:
 
 SOURCES: list[Source] = [
     Source("seattle-alerts", "City of Seattle emergency alerts", "feed", "https://alert.seattle.gov/",
-           ("storms_heat",), 20, r"^https://alert\.seattle\.gov/20\d\d/\d\d/\d\d/[^/]+/?$"),
+           ("storms_heat",), 10, r"^https://alert\.seattle\.gov/20\d\d/\d\d/\d\d/[^/]+/?$"),
     Source("city-light-outages", "Seattle City Light outages", "page", "https://www.seattle.gov/city-light/outages",
-           ("outages",), 15),
+           ("outages",), 5),
     Source("city-light-news", "Seattle City Light news (Powerlines)", "feed", "https://powerlines.seattle.gov/",
            ("outages",), 60, r"^https://powerlines\.seattle\.gov/20\d\d/\d\d/\d\d/[^/]+/?$"),
     Source("sdot-blog", "SDOT blog", "feed", "https://sdotblog.seattle.gov/",
@@ -360,6 +360,9 @@ async def run_due(force: bool = False, only: list[str] | None = None) -> list[di
                 events += r
         _prune(now)
         _save()
+    for e in events:  # push to every open app (GET /api/stream)
+        live.publish("page", {k: e.get(k) for k in ("type", "url", "title", "excerpt", "sourceName", "topics", "site",
+                                                     "published")})
     return events
 
 

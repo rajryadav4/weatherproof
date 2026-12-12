@@ -38,7 +38,7 @@ import shapely
 from shapely.geometry import MultiPolygon, Point, Polygon, box, mapping, shape
 
 from . import alerts_sources as src
-from . import config
+from . import config, events
 from .geo import haversine
 
 log = logging.getLogger("weatherproof.alerts")
@@ -56,6 +56,8 @@ ENDED_KEEP = timedelta(days=1)      # ended alerts are dropped a day after they 
 INCIDENT_RADIUS_M = 1000
 INCIDENT_HOURS = 2
 POLICE_KEEP = timedelta(days=7)     # SPD calls are published a few days late: keep a week of them
+
+PUSH_BBOX = (-125.0, 45.4, -116.8, 49.1)   # Washington State: only these alerts are pushed live (events.py)
 
 SNAPSHOT_NAME = "alerts_snapshot.json"
 SNAPSHOT_VERSION = 1
@@ -458,6 +460,63 @@ class AlertStore:
             raise ValueError(f"unknown source {name}")
         return summary, rows, newest
 
+    # ---- live updates (events.py) ----------------------------------
+
+    def _live_state(self, now: datetime) -> tuple[set, set]:
+        """Open alert keys and Seattle Fire call ids right now, to diff after a refresh."""
+        with self.lock:
+            open_alerts = {k for k, a in self.alerts.items() if a["ended_at"] is None and is_active(a, now)}
+            return open_alerts, set(self.calls)
+
+    def _publish_changes(self, before: tuple[set, set], now: datetime) -> dict:
+        """Publish new and ended alerts in Washington and new 911 calls since `before`. -> counts.
+        (The USGS feed is worldwide: a quake in another country is stored but not pushed.)"""
+        open_before, calls_before = before
+        open_now, calls_now = self._live_state(now)
+        counts = {"new": 0, "ended": 0, "calls": 0}
+        with self.lock:
+            for key in open_now - open_before:
+                if not self._in_washington(self.alerts[key]):
+                    continue
+                events.publish("alert", self._alert_event(self.alerts[key], ended=False))
+                counts["new"] += 1
+            for key in open_before - open_now:
+                if key in self.alerts and self._in_washington(self.alerts[key]):
+                    events.publish("alert", self._alert_event(self.alerts[key], ended=True))
+                    counts["ended"] += 1
+            for cid in calls_now - calls_before:
+                c = self.calls[cid]
+                if c.get("hidden") or c.get("lat") is None or c["call_time"] < now - timedelta(hours=INCIDENT_HOURS):
+                    continue
+                events.publish("incident", {"id": cid, "type": c.get("call_type"), "lat": c["lat"], "lng": c["lng"],
+                                            "time": _iso(c["call_time"]), "source": "Seattle Fire 911"})
+                counts["calls"] += 1
+        return counts
+
+    @staticmethod
+    def _in_washington(a: dict) -> bool:
+        """The alert's shape or point touches Washington State (an alert with neither is kept: NWS WA feed)."""
+        w, s, e, n = PUSH_BBOX
+        if a.get("geom") is not None:
+            return a["geom"].intersects(box(w, s, e, n))
+        if a.get("point"):
+            return w <= a["point"][0] <= e and s <= a["point"][1] <= n
+        return True
+
+    @staticmethod
+    def _alert_event(a: dict, ended: bool) -> dict:
+        if a.get("geom") is not None:
+            bbox = [round(v, 4) for v in a["geom"].bounds]
+        elif a.get("point"):
+            lng, lat = a["point"][0], a["point"][1]
+            bbox = [round(lng - 0.5, 4), round(lat - 0.5, 4), round(lng + 0.5, 4), round(lat + 0.5, 4)]
+        else:
+            bbox = None
+        return {"id": a["id"], "source": a["source"], "event": a.get("event"), "headline": a.get("headline"),
+                "severity": a.get("severity"), "urgency": a.get("urgency"), "sender": a.get("sender"),
+                "bbox": bbox, "ended": ended, "reason": a.get("end_reason") if ended else None,
+                "expires": _iso(end_time(a))}
+
     async def refresh_feed(self, client, name: str) -> dict:
         """Fetch, parse and store one feed, then save the snapshot. -> summary. Raises on failure."""
         if name == "nws":
@@ -472,11 +531,13 @@ class AlertStore:
             payload = await src.fetch_spd_calls(client)
         else:
             raise ValueError(f"unknown source {name}")
+        before = self._live_state(utcnow())
         summary, rows, newest = await asyncio.to_thread(self._apply, name, payload)
         if name == "nws":
             summary["zones_fetched"] = await self._fetch_zones(client)
             summary["zone_filled"] = self.fill_zone_geometries()
         summary["expired"] = self.mark_expired()
+        summary["live"] = self._publish_changes(before, utcnow())
         self.record_status(name, True, count=len(rows), newest=newest)
         self.prune()
         await asyncio.to_thread(self.save_snapshot)

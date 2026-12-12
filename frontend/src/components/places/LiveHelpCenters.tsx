@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api, type LiveHelpCenters as Live } from '../../api';
 import { useApp } from '../../context';
 import { formatDistance, relativeTime } from '../../lib/format';
+import { useLive } from '../../lib/liveStore';
 import { distM, type LatLng } from '../../lib/geo';
 import More from '../More';
 import { CapTag } from '../tavily/TavilyView';
@@ -15,11 +16,13 @@ interface Props { onRoute: (to: LatLng & { name: string; detail: string }) => vo
 export default function LiveHelpCenters({ onRoute }: Props) {
   const { location, ctrl } = useApp();
   const [data, setData] = useState<Live | null>(null);
+  // Reload when the help-centers list is rebuilt (pushed over GET /api/stream).
+  const rebuilt = useLive().events.find((e) => e.kind === 'list' && e.data.slug === 'help-centers')?.id;
   useEffect(() => {
     const c = new AbortController();
     api.liveHelpCenters(c.signal).then(setData).catch(() => setData(null));
     return () => c.abort();
-  }, []);
+  }, [rebuilt]);
   if (!data || data.rows.length === 0) return null;
   const rows = location
     ? [...data.rows].map((r) => ({ ...r, d: distM(location, r) })).sort((a, b) => a.d - b.d)

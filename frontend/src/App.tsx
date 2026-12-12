@@ -15,12 +15,14 @@ import { ServerBanner } from './components/ServerBanner';
 import SurvivalView from './components/survival/SurvivalView';
 import TavilyView from './components/tavily/TavilyView';
 import TopBar from './components/TopBar';
-import { useActiveAlerts, useAlertsStatus, useHazards, useNearestPlaces, useOutlook, useSafeAreas } from './hooks/safety';
+import { ALERTS_REFRESH, useActiveAlerts, useAlertsStatus, useHazards, useNearestPlaces, useOutlook, useSafeAreas } from './hooks/safety';
 import { useMapBoot } from './hooks/useMapBoot';
 import { useOverlays } from './hooks/useOverlays';
 import { useSurvival } from './hooks/useSurvival';
 import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts } from './lib/danger';
+import { describe, isRelevant, isUrgent, linkOf } from './lib/live';
+import { notify, onLiveEvent, startLive } from './lib/liveStore';
 import { DEMO_START, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
@@ -92,6 +94,21 @@ export default function App() {
     };
     ctrl.intro(true);
   }, [ctrl, showToast]);
+
+  // ---- live updates: official alerts, 911 calls and Tavily pages pushed from GET /api/stream ----
+  useEffect(() => { startLive(); }, []);
+  const hereRef = useRef(userLocation);
+  hereRef.current = userLocation;
+  useEffect(() => onLiveEvent((ev) => {
+    const here = hereRef.current;
+    if (ev.kind === 'alert') window.dispatchEvent(new Event(ALERTS_REFRESH));
+    if (isUrgent(ev, here)) notify('Weatherproof alert', describe(ev), `alert-${ev.id}`);
+    if (!isRelevant(ev, here)) return;
+    const link = linkOf(ev);
+    showToast(describe(ev), link
+      ? { actionLabel: 'Open', onAction: () => window.open(link, '_blank', 'noopener'), duration: 9000 }
+      : ev.kind === 'alert' ? { actionLabel: 'Alerts', onAction: () => setView('alerts'), duration: 9000 } : { duration: 7000 });
+  }), [showToast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Survival mode's guidance needs a danger notifier; nothing else in this app raises one.
   const danger = useMemo(() => new DangerAlerts(() => undefined), []);

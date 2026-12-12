@@ -69,3 +69,34 @@
 /* Safe places: help centers found on official sites (Tavily List + Crawl). */
 .live-help .safe-item { text-align: left; }
 .live-help .cap-tag { margin-left: 6px; }
+
+/* Live updates (GET /api/stream). */
+.tv-live { border-left: 3px solid #d64545; }
+.live-state { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; }
+.live-state.is-live { color: #2e9d6a; }
+.tv-kind.live-alert { background: color-mix(in srgb, #d64545 18%, transparent); }
+.tv-kind.live-incident { background: color-mix(in srgb, #d9541e 18%, transparent); }
+.briefing .brief-newer { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, #d99a1e 14%, transparent); }
+.briefing .brief-newer > span:nth-child(2) { flex: 1; font-size: .88rem; }
+
+/* Rumor check */
+.cap-factcheck { --cap: #b5521b; }
+.tv-rumor { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+  border-left: 4px solid var(--verdict, var(--text-3)); background: var(--surface-2); }
+.tv-rumor p { margin: 0 0 6px; }
+.tv-rumor.is-true { --verdict: #2e9d6a; }
+.tv-rumor.is-false { --verdict: #d64545; }
+.tv-rumor.is-misleading { --verdict: #c27a0a; }
+.tv-rumor.is-outdated { --verdict: #6b7280; }
+.tv-rumor.is-unverified { --verdict: #6b7280; }
+.tv-verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 1rem; }
+.tv-verdict > b { color: var(--verdict); text-transform: uppercase; letter-spacing: .03em; }
+.tv-verdict > span { color: var(--text-2); font-style: italic; }
+.tv-verdict .icon-sm { color: var(--verdict); }
+.tv-evidence { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; font-size: .88rem; }
+.tv-evidence li { padding-left: 8px; border-left: 2px solid var(--border); }
+.tv-evidence li.is-supports { border-left-color: #2e9d6a; }
+.tv-evidence li.is-contradicts { border-left-color: #d64545; }
+.tv-evidence .tv-kind { margin-right: 4px; }
+.tv-evidence .tv-kind.is-official { color: var(--brand); }

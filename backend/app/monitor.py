@@ -32,7 +32,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from . import config, crawler, tavily_client
+from . import config, crawler, events, tavily_client
 
 log = logging.getLogger("weatherproof.monitor")
 
@@ -91,9 +91,12 @@ def folder(m: Monitor):
 
 # ---- pure change rules (tested without the network) ----------------------------
 
+MIN_SCORE = 0.4  # weaker matches are mostly off-topic (a police blotter post in "outage news")
+
+
 def search_items(body: dict) -> list[dict]:
     return [{"url": r["url"], "title": (r.get("title") or "").strip(), "snippet": " ".join((r.get("content") or "").split())[:300]}
-            for r in body.get("results", []) if r.get("url")]
+            for r in body.get("results", []) if r.get("url") and (r.get("score") is None or r["score"] >= MIN_SCORE)]
 
 
 def diff_search(previous: dict | None, items: list[dict]) -> list[dict]:
@@ -215,7 +218,10 @@ async def run_all() -> dict:
     client = tavily_client.client()
     async with _lock:
         found = await asyncio.gather(*(run_one(m, client) for m in MONITORS))
-    return {"changes": [c for batch in found for c in batch]}
+    changes = [c for batch in found for c in batch]
+    for c in changes:  # push to every open app (GET /api/stream)
+        events.publish("news", {k: c.get(k) for k in ("url", "title", "excerpt", "monitor", "topic", "site")})
+    return {"changes": changes}
 
 
 def crawl_changes(hours: float) -> list[dict]:
