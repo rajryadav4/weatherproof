@@ -28,7 +28,7 @@ import { useOverlays } from './hooks/useOverlays';
 import { useSurvival } from './hooks/useSurvival';
 import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts } from './lib/danger';
-import { describe, isHappeningToYou, isRelevant, isUrgent, linkOf, simScenario, simulatorHash } from './lib/live';
+import { describe, inSimRegion, isHappeningToYou, isRelevant, isUrgent, linkOf, personalizeTest, simScenario, simulatorHash, type LiveEvent } from './lib/live';
 import { autoSimulate, notify, notifyEvent, onLiveEvent, startLive } from './lib/liveStore';
 import EventAlarm, { type Alarm } from './components/EventAlarm';
 import { guidanceFor } from './lib/guidance';
@@ -115,10 +115,36 @@ export default function App() {
   const hereRef = useRef(userLocation);
   hereRef.current = userLocation;
   const [alarm, setAlarm] = useState<Alarm | null>(null);
-  useEffect(() => onLiveEvent((ev) => {
-    // A test event without a location set uses the demo start point (the Test button says so).
-    const isTest = (ev.kind === 'alert' || ev.kind === 'incident') && Boolean(ev.data.demo);
-    const here = hereRef.current ?? (isTest ? DEMO_START : null);
+  useEffect(() => onLiveEvent((incoming) => {
+    const isTest = (incoming.kind === 'alert' || incoming.kind === 'incident') && Boolean(incoming.data.demo);
+    // A TEST event (from the Test button or POST /api/stream/test-event) is about you: find where you are now with GPS,
+    // move the event there, then show it with the nearest safe place from that spot. No GPS: the location you set, or
+    // Pike Place, and a note saying so.
+    if (isTest) {
+      void (async () => {
+        let here: LatLng | null = hereRef.current?.source === 'gps' ? hereRef.current : null;
+        if (!here) {
+          try {
+            const fix = await requestGps();
+            setUserLocation(fix);
+            here = fix;
+          } catch (e) {
+            here = hereRef.current ?? DEMO_START;
+            showToast(`${e instanceof Error ? e.message : 'Could not get your location.'} The test uses ${hereRef.current ? 'the location you set' : 'Pike Place Market'} instead.`, { duration: 8000 });
+          }
+        }
+        if (!inSimRegion(here)) {
+          showToast('You are outside Seattle, where the simulator has no data: the test uses Pike Place Market.', { duration: 8000 });
+          here = DEMO_START;
+        }
+        handle(personalizeTest(incoming, here), here);
+      })();
+      return;
+    }
+    handle(incoming, hereRef.current);
+  }), [showToast]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function handle(ev: LiveEvent, here: LatLng | null) {
     if (ev.kind === 'alert') window.dispatchEvent(new Event(ALERTS_REFRESH));
     // An event happening to you: notify, and start its simulation from where you are.
     if ((ev.kind === 'alert' || ev.kind === 'incident') && isHappeningToYou(ev, here)) {
@@ -145,7 +171,8 @@ export default function App() {
     showToast(describe(ev), link
       ? { actionLabel: 'Open', onAction: () => window.open(link, '_blank', 'noopener'), duration: 9000 }
       : ev.kind === 'alert' ? { actionLabel: 'Alerts', onAction: () => setView('alerts'), duration: 9000 } : { duration: 7000 });
-  }), [showToast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
+
 
   // Take me to safety: the event's danger zone on the main map and survival guidance to the nearest safe place.
   const [guide, setGuide] = useState<{ key: string; title: string; hazard: string; target: Target | null; zone: GeoJSON.FeatureCollection | null; alert: Alert } | null>(null);

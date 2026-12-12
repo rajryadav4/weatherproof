@@ -106,6 +106,19 @@ export function simScenario(ev: LiveEvent, here: Here | null): SimScenario | nul
   return { hazard: hint.hazard, origin: here, event, size: hint.size };
 }
 
+/** A TEST event is about you: it is moved to where you are now (its danger zone covers you and its box contains you),
+ *  whatever place it was sent with (SoDo, Pike Place). Real events are never moved. */
+export function personalizeTest(ev: LiveEvent, here: Here): LiveEvent {
+  if ((ev.kind !== 'alert' && ev.kind !== 'incident') || !ev.data.demo) return ev;
+  const lat = Math.round(here.lat * 1e5) / 1e5;
+  const lng = Math.round(here.lng * 1e5) / 1e5;
+  const simulate = ev.data.simulate ? { ...ev.data.simulate, at: 'point' as const, lat, lng } : ev.data.simulate;
+  if (ev.kind === 'alert') {
+    return { ...ev, data: { ...ev.data, simulate, bbox: [lng - 0.05, lat - 0.05, lng + 0.05, lat + 0.05] } };
+  }
+  return { ...ev, data: { ...ev.data, simulate, lat, lng } };
+}
+
 /** An event happening to you: a new alert that covers you, or a fire or hazmat 911 call near you, that can be simulated. */
 export function isHappeningToYou(ev: LiveEvent, here: Here | null): boolean {
   if (!simScenario(ev, here)) return false;

@@ -63,3 +63,54 @@ test('a test event is marked in the simulator link', () => {
   const sc = { hazard: 'earthquake', origin: here, event: here, size: 6.2 };
   assert.match(simulatorHash(sc, 'x', true), /&live=test&/);
 });
+
+// ---- test events follow where you are now ----
+import { inSimRegion, personalizeTest } from '../src/lib/live.ts';
+
+const sodo = { lat: 47.596, lng: -122.3266 };
+const capitolHill = { lat: 47.6235, lng: -122.32 };
+const testQuake = (demo = true): LiveEvent => ({
+  id: 7, kind: 'alert', at: '2026-12-12T20:00:00Z',
+  data: { id: -5, source: 'usgs', event: 'Earthquake', headline: 'TEST: M 7.1 earthquake in Seattle', severity: 'Severe', urgency: 'Immediate',
+    sender: 'Weatherproof test', bbox: [sodo.lng - 0.05, sodo.lat - 0.05, sodo.lng + 0.05, sodo.lat + 0.05], ended: false, reason: null, expires: null,
+    hazard: 'earthquake', demo, simulate: { hazard: 'earthquake', at: 'point', lat: sodo.lat, lng: sodo.lng, size: 7.1 } },
+});
+
+test('a test earthquake sent at SoDo is moved to where you are now', () => {
+  const moved = personalizeTest(testQuake(), capitolHill);
+  assert.equal(moved.kind, 'alert');
+  if (moved.kind !== 'alert') return;
+  assert.deepEqual([moved.data.simulate?.lat, moved.data.simulate?.lng], [capitolHill.lat, capitolHill.lng]);
+  assert.equal(alertCovers(moved.data, capitolHill), true);
+  const sc = simScenario(moved, capitolHill)!;
+  assert.deepEqual(sc.origin, capitolHill);
+  assert.deepEqual(sc.event, capitolHill);
+  assert.equal(sc.hazard, 'earthquake');
+  assert.equal(isHappeningToYou(moved, capitolHill), true);
+});
+
+test('without moving, a SoDo test would not start from your location', () => {
+  const sc = simScenario(testQuake(), capitolHill)!;
+  assert.deepEqual(sc.event, sodo);
+});
+
+test('real events are never moved', () => {
+  const real = testQuake(false);
+  assert.equal(personalizeTest(real, capitolHill), real);
+});
+
+test('a test 911 incident is moved too', () => {
+  const inc: LiveEvent = { id: 8, kind: 'incident', at: '2026-12-12T20:00:00Z',
+    data: { id: 'T1', type: 'Hazmat', lat: sodo.lat, lng: sodo.lng, time: '2026-12-12T20:00:00Z', source: 'seattle_fire', demo: true,
+      hazard: 'hazmat', simulate: { hazard: 'hazmat', at: 'point', lat: sodo.lat, lng: sodo.lng, size: 300 } } };
+  const moved = personalizeTest(inc, capitolHill);
+  assert.equal(moved.kind === 'incident' && moved.data.lat, capitolHill.lat);
+  assert.deepEqual(simScenario(moved, capitolHill)?.event, capitolHill);
+});
+
+test('outside Seattle there is no simulation, so the app falls back to Pike Place', () => {
+  const portland = { lat: 45.52, lng: -122.68 };
+  assert.equal(inSimRegion(portland), false);
+  assert.equal(simScenario(personalizeTest(testQuake(), portland), portland), null);
+  assert.equal(inSimRegion({ lat: 47.60948, lng: -122.34215 }), true);
+});
