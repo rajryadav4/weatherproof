@@ -1,22 +1,34 @@
 # Weatherproof
 
+<p align="center">
+  <a href="https://rajryadav4.github.io/weatherproof/"><img src="docs/qr.png" alt="QR code to open Weatherproof" width="220" /></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://youtu.be/Jx41N6jC2LE"><img src="https://img.youtube.com/vi/Jx41N6jC2LE/hqdefault.jpg" alt="Watch the Weatherproof demo video" width="390" /></a>
+  <br/>
+  <b>Scan to open the app on your phone</b> &nbsp;·&nbsp; <b>Click the picture to watch the demo (under 2 min)</b>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/Jx41N6jC2LE"><img alt="Watch the demo" src="https://img.shields.io/badge/%E2%96%B6%20Watch%20the%20demo-YouTube-c4302b?style=for-the-badge"></a>
+  <a href="https://rajryadav4.github.io/weatherproof/"><img alt="Open the app" src="https://img.shields.io/badge/Open%20the%20app-Live-1f5a46?style=for-the-badge"></a>
+  <a href="https://weatherproof-api.onrender.com/docs"><img alt="API docs" src="https://img.shields.io/badge/API-docs-d99a1e?style=for-the-badge"></a>
+  <a href="https://github.com/rajryadav4/weatherproof"><img alt="Source code" src="https://img.shields.io/badge/Code-GitHub-24292f?style=for-the-badge"></a>
+</p>
+
+| Link | Where |
+|---|---|
+| **Demo video** (under 2 min) | https://youtu.be/Jx41N6jC2LE |
+| **Live app** | https://rajryadav4.github.io/weatherproof/ |
+| **Disaster simulator** (standalone page) | https://rajryadav4.github.io/weatherproof/simulator.html |
+| **API docs** (interactive) | https://weatherproof-api.onrender.com/docs |
+| **API health check** (wakes the server) | https://weatherproof-api.onrender.com/api/health |
+| **Source code** | https://github.com/rajryadav4/weatherproof |
+
 **Live, cited help for Seattle when the weather turns or disaster strikes.** Storms and heat, wildfire smoke, power
 outages, road closures, earthquakes and floods, and where to get help, checked against your exact street.
 
 Built for the **Claude Community × Tavily Build Day, Seattle (December 12, 2026)**, Track 3: **Ready for Anything**.
 Claude does the reasoning. Tavily brings the live web.
-
-<p align="center">
-  <img src="docs/qr.png" alt="QR code to open Weatherproof" width="220" /><br/>
-  <b>Scan to open Weatherproof on your phone</b>
-</p>
-
-| | |
-|---|---|
-| **Demo video** (under 2 min) | https://youtu.be/Jx41N6jC2LE |
-| **App** | https://rajryadav4.github.io/weatherproof/ |
-| **API docs** | https://weatherproof-api.onrender.com/docs |
-| **Code** | https://github.com/rajryadav4/weatherproof |
 
 > The API runs on Render's free plan and sleeps when idle. The first visit after a quiet spell takes about a minute
 > while it wakes up. The app shows a banner while it waits.
