@@ -162,3 +162,19 @@ def test_test_earthquake_is_pushed_as_a_demo_alert():
     assert e["kind"] == "alert" and e["data"]["demo"] is True and e["data"]["headline"].startswith("TEST")
     assert e["data"]["simulate"] == {"hazard": "earthquake", "at": "point", "lat": 47.596, "lng": -122.329, "size": 7.1}
     assert TestClient(app).post("/api/stream/test-earthquake", json={"lat": 40.0, "lng": -100.0}).status_code == 422
+
+
+def test_test_event_is_a_hurricane_by_default():
+    from fastapi.testclient import TestClient
+    from app import events
+    from app.main import app
+    events.reset()
+    c = TestClient(app)
+    assert c.post("/api/stream/test-event", json={"category": 4}).status_code == 200
+    d = events.recent(1)[0]["data"]
+    assert d["hazard"] == "storm" and d["event"] == "Hurricane Warning" and d["demo"] is True
+    assert d["headline"].startswith("TEST: Category 4 hurricane")
+    assert d["simulate"] == {"hazard": "storm", "at": "point", "lat": 47.596, "lng": -122.329, "size": 4500}
+    assert c.post("/api/stream/test-event", json={"category": 6}).status_code == 422
+    c.post("/api/stream/test-event", json={"hazard": "earthquake", "magnitude": 7.0})
+    assert events.recent(1)[0]["data"]["hazard"] == "earthquake"

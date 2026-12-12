@@ -8,14 +8,15 @@ import { askNotify, autoSimulate, injectLocal, notifyAllowed, notifySupported, s
 import More from '../More';
 import { Icon } from '../ui';
 
-/** A pretend earthquake 1.5 km from you, run through the app as if it came from the stream (never sent anywhere). */
+/** A pretend Category 3 hurricane whose core is 2 km south-west of you, run through the app as if it came from the stream
+ *  (never sent anywhere). The simulator models it as a storm: a storm cell and a damage path along its track. */
 function testEvent(here: { lat: number; lng: number }) {
   injectLocal({
     id: -Date.now(), kind: 'alert', at: new Date().toISOString(),
-    data: { id: -1, source: 'usgs', event: 'Earthquake', headline: 'M 6.2 earthquake near you', severity: 'Severe',
+    data: { id: -1, source: 'nws', event: 'Hurricane Warning', headline: 'Category 3 hurricane near you, winds 178+ km/h', severity: 'Extreme',
       urgency: 'Immediate', sender: 'Weatherproof test', bbox: [here.lng - 0.5, here.lat - 0.5, here.lng + 0.5, here.lat + 0.5],
-      ended: false, reason: null, expires: null, hazard: 'earthquake', demo: true,
-      simulate: { hazard: 'earthquake', at: 'point', lat: here.lat + 0.0135, lng: here.lng, size: 6.2 } },
+      ended: false, reason: null, expires: null, hazard: 'storm', demo: true,
+      simulate: { hazard: 'storm', at: 'point', lat: here.lat - 0.0127, lng: here.lng - 0.0189, size: 4000 } },
   });
 }
 
@@ -41,7 +42,7 @@ export default function Notifications() {
       <More label="How notifications work">
         <p className="hint">Alerts arrive live from the server. When one is happening to you, you get a notification and an alarm, and the
           simulation of that event starts from where you are: the danger zone and your safest way out. Clicking the notification opens it.</p>
-        <p className="hint">The test is a pretend M 6.2 earthquake 1.5 km from you. It stays in this browser and is always marked TEST.</p>
+        <p className="hint">The test is a pretend Category 3 hurricane whose core is 2 km from you. It stays in this browser and is always marked TEST.</p>
       </More>
     </div>
   );

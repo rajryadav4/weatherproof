@@ -12,7 +12,7 @@ services:
         value: 3.12.8
       - key: CORS_ORIGINS
         value: https://rajryadav4.github.io,http://localhost:5173
-      # Demo: lets POST /api/stream/test-earthquake push a TEST quake to every open app (marked TEST everywhere).
+      # Demo: lets POST /api/stream/test-event push a TEST hurricane or earthquake to every open app (marked TEST everywhere).
       # Set to 0 (or remove) after the demo: with it on, anyone who knows the URL can send test events.
       - key: LIVE_TEST_EVENTS
         value: "1"
