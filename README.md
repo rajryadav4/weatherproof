@@ -45,8 +45,8 @@ And everywhere:
   starts on its own: **Take me to safety**, or a tap on the notification, draws the event's danger zone on the map and
   starts survival guidance to that place. **Test an event near me** (Alerts) and `POST /api/stream/test-event` (a TEST
   hurricane by default, or `{"hazard": "earthquake", "magnitude": 7.1}`, to every open app; on Render too with
-  `LIVE_TEST_EVENTS=1`) run the same path. A TEST event finds where you are with GPS and is moved there, whatever place it
-  was sent with; without GPS it uses the spot you set, or Pike Place. Real events are never moved. The backend attaches
+  `LIVE_TEST_EVENTS=1`) run the same path. A TEST event finds where you are with GPS and is moved to about there (snapped to ~1 km,
+  so your exact position never goes to the server), whatever place it was sent with; without GPS it uses the spot you set, or Pike Place. Real events are never moved. The backend attaches
   each event's scenario hint (`app/simulation/from_event.py`).
 - **Survival mode.** When a severe official alert covers you, the app switches to a map-first screen: what to do now, the
   nearest suitable safe place, a walking route, spoken turn-by-turn directions, Call 911, and **Tell my people**, a ready
