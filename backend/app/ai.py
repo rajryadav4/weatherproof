@@ -109,31 +109,75 @@ REGION_BBOX = (-122.55, 47.30, -121.90, 47.85)   # Seattle plus nearby King Coun
 _geo_cache: dict[str, tuple[float, tuple[float, float] | None]] = {}
 
 
+GEO_STATS = {"photon_fail": 0, "nominatim_fail": 0, "last_error": None}
+_nominatim_lock = asyncio.Lock()
+NOMINATIM_URL = os.environ.get("NOMINATIM_URL", "https://nominatim.openstreetmap.org")
+
+
+def _in_region(lat: float, lng: float) -> bool:
+    w, s, e, n = REGION_BBOX
+    return w <= lng <= e and s <= lat <= n
+
+
+async def _photon(client: httpx.AsyncClient, q: str) -> tuple[float, float] | None:
+    r = await client.get(f"{config.PHOTON_URL}/api", params={
+        "q": q, "lat": 47.61, "lon": -122.33, "limit": 1, "bbox": ",".join(map(str, REGION_BBOX))})
+    if r.status_code != 200:
+        raise httpx.HTTPStatusError(f"photon {r.status_code}", request=r.request, response=r)
+    feats = r.json().get("features", [])
+    if feats:
+        lng, lat = feats[0]["geometry"]["coordinates"][:2]
+        if _in_region(lat, lng):
+            return round(lat, 6), round(lng, 6)
+    return None
+
+
+async def _nominatim(client: httpx.AsyncClient, q: str) -> tuple[float, float] | None:
+    """OpenStreetMap Nominatim: at most one request a second (its usage policy)."""
+    w, s, e, n = REGION_BBOX
+    async with _nominatim_lock:
+        r = await client.get(f"{NOMINATIM_URL}/search", params={
+            "q": q, "format": "jsonv2", "limit": 1, "viewbox": f"{w},{n},{e},{s}", "bounded": 1})
+        await asyncio.sleep(1.1)
+    if r.status_code != 200:
+        raise httpx.HTTPStatusError(f"nominatim {r.status_code}", request=r.request, response=r)
+    rows = r.json()
+    if rows:
+        lat, lng = float(rows[0]["lat"]), float(rows[0]["lon"])
+        if _in_region(lat, lng):
+            return round(lat, 6), round(lng, 6)
+    return None
+
+
 async def geocode(query: str, client: httpx.AsyncClient | None = None) -> tuple[float, float] | None:
-    """(lat, lng) of a Seattle-area place or address, or None. Cached for a day."""
+    """(lat, lng) of a Seattle-area place or address, or None. Photon first, Nominatim if Photon fails. Cached a day."""
     q = " ".join(query.split())
     if not q or config.offline():
         return None
     hit = _geo_cache.get(q.lower())
     if hit and time.monotonic() - hit[0] < 86_400:
         return hit[1]
+    full = q if "seattle" in q.lower() or "wa" in q.lower().replace(",", " ").split() else f"{q}, Seattle, WA"
     own = client is None
     client = client or httpx.AsyncClient(timeout=10, headers={"User-Agent": config.USER_AGENT})
+    point, failed = None, False
     try:
-        r = await client.get(f"{config.PHOTON_URL}/api", params={
-            "q": q if "seattle" in q.lower() or "wa" in q.lower().split() else f"{q}, Seattle, WA",
-            "lat": 47.61, "lon": -122.33, "limit": 1, "bbox": ",".join(map(str, REGION_BBOX))})
-        feats = r.json().get("features", []) if r.status_code == 200 else []
-    except (httpx.HTTPError, ValueError):
-        feats = []
+        try:
+            point = await _photon(client, full)
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            GEO_STATS["photon_fail"] += 1
+            GEO_STATS["last_error"] = str(exc)[:120]
+            failed = True
+        if point is None:
+            try:
+                point = await _nominatim(client, full)
+                failed = False
+            except (httpx.HTTPError, ValueError, KeyError) as exc:
+                GEO_STATS["nominatim_fail"] += 1
+                GEO_STATS["last_error"] = str(exc)[:120]
     finally:
         if own:
             await client.aclose()
-    point = None
-    if feats:
-        lng, lat = feats[0]["geometry"]["coordinates"][:2]
-        w, s, e, n = REGION_BBOX
-        if w <= lng <= e and s <= lat <= n:
-            point = (round(lat, 6), round(lng, 6))
-    _geo_cache[q.lower()] = (time.monotonic(), point)
+    if point or not failed:
+        _geo_cache[q.lower()] = (time.monotonic(), point)
     return point

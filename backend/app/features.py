@@ -85,7 +85,8 @@ async def news_pins(lang: str | None = None) -> dict:
         pins.append({"id": f"{i.kind}:{point[0]},{point[1]}:{i.title[:20]}", "kind": i.kind, "title": i.title,
                      "place": i.place, "detail": i.detail, "when": i.when, "lat": point[0], "lng": point[1],
                      "source": {"title": src["title"], "url": src["url"]}})
-    return store(key, {"pins": pins, "generatedAt": _now(), "cached": False, "sourceCount": len(sources)})
+    return store(key, {"pins": pins, "generatedAt": _now(), "cached": False, "sourceCount": len(sources),
+                       "incidentsFound": len(found.incidents), "geocoder": dict(ai.GEO_STATS)})
 
 
 # ---------------------------------------------------------------- help centers (Tavily List)
@@ -160,7 +161,8 @@ async def help_centers(lang: str | None = None) -> dict:
         r["lat"], r["lng"] = (p if p else (None, None))
     return store(key, {"centers": rows, "generatedAt": _now(), "cached": False, "angles": len(HELP_QUERIES),
                        "sourceCount": len(sources), "cap": HELP_CAP,
-                       "note": "The list is what web sources show today, not every place that exists. Call ahead."})
+                       "note": "The list is what web sources show today, not every place that exists. Call ahead.",
+                       "geocoder": dict(ai.GEO_STATS)})
 
 
 # ---------------------------------------------------------------- household plan
