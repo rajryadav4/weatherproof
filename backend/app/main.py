@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from . import alerts_store, config, outlook_store, privacy
-from .routers import alerts, briefing, hazard, hazard_zones, outlook, safe_places, simulate
+from .routers import alerts, assistant, briefing, hazard, hazard_zones, outlook, safe_places, simulate
 
 load_dotenv(config.REPO / ".env")  # TAVILY_API_KEY, ANTHROPIC_API_KEY and settings, if a .env exists
 privacy.install()
@@ -43,7 +43,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-for module in (alerts, briefing, hazard, hazard_zones, outlook, safe_places, simulate):
+for module in (alerts, assistant, briefing, hazard, hazard_zones, outlook, safe_places, simulate):
     app.include_router(module.router, prefix="/api")
 
 

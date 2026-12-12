@@ -11,3 +11,54 @@
   background: rgba(127,127,127,.12); color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .briefing .src-chip.kind-web { background: rgba(60,120,220,.14); }
 .briefing .brief-links { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+
+/* ---- Ask ---- */
+.ask .ask-head { display: grid; gap: 8px; justify-items: start; }
+.ask .chat { max-height: none; }
+.ask .chat-msg .btn { justify-self: start; }
+.ask .ask-sources { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask .ask-sources a { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: inherit; text-decoration: none;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask .ask-hearing { opacity: .75; font-style: italic; }
+.ask .ask-mic { flex: none; width: 46px; padding: 0; }
+.ask .ask-mic.is-on { background: #c8472f; color: #fff; border-color: #c8472f; animation: mic-pulse 1.2s ease-in-out infinite; }
+@keyframes mic-pulse { 50% { box-shadow: 0 0 0 6px rgba(200, 71, 47, .2); } }
+.ask .chat-form .btn-primary { flex: none; width: 46px; padding: 0; }
+
+/* ---- Simulator tab ---- */
+.field-label { display: block; margin: 12px 0 6px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+.sim-tab input[type=range] { width: 100%; accent-color: var(--brand); }
+.sim-presets { display: grid; gap: 8px; }
+.sim-preset { display: grid; gap: 2px; text-align: left; padding: 11px 13px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--surface-2); color: inherit; cursor: pointer; }
+.sim-preset:hover { border-color: var(--brand); }
+.sim-preset span { font-size: 12.5px; color: var(--text-2); }
+.sim-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.sim-result h3 { margin: 8px 0 4px; font-size: 1.05rem; }
+.sim-result p { margin: 0 0 8px; line-height: 1.45; }
+.sim-status { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 4px 9px; border-radius: 999px; }
+.sim-status.is-in { background: rgba(200, 71, 47, .14); color: #a83a24; }
+.sim-status.is-out { background: rgba(46, 157, 106, .14); color: #1f7a50; }
+.sim-dest { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 11px 13px; margin: 10px 0;
+  border-radius: var(--radius-sm); background: var(--surface-2); }
+.sim-dest > div { display: grid; gap: 2px; }
+.sim-dest span, .sim-dest small { font-size: 12.5px; color: var(--text-2); }
+.sim-guidance { margin: 6px 0; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+
+/* ---- Safety list ---- */
+.safety-list .notify-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 11px 13px; margin-bottom: 10px;
+  border-radius: var(--radius-sm); background: var(--surface-2); }
+.safety-list .notify-row > div { display: grid; gap: 3px; }
+.safety-list .notify-row .hint { margin: 0; }
+.contact-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.contact-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.contact-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 8px; }
+@media (max-width: 420px) { .contact-form { grid-template-columns: 1fr; } }
+
+/* ---- Guidance sheet extras ---- */
+.sv-voice { height: 34px; padding: 0 10px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .08);
+  color: #fff; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.sv-exit { margin-left: 6px; }
+.sv-head .sv-voice { margin-left: auto; }
+.sv-share { margin: 14px 0; }
+.sv-share h2 { margin-bottom: 6px; }

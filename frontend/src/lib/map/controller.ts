@@ -174,7 +174,7 @@ export class MapController {
     if (import.meta.env.DEV) (window as unknown as { __crMap?: maplibregl.Map }).__crMap = this.map;
     this.map.addControl(new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Crime data: <a href="https://data.seattle.gov/d/tazs-3rd5" target="_blank" rel="noopener">Seattle Police</a> · Safe places &copy; OpenStreetMap contributors',
+      customAttribution: 'Alerts: NWS, USGS, FEMA · Safe places &copy; OpenStreetMap contributors',
     }), 'bottom-right');
     // Zoom, 3D and "my location" are the map tools at the top right of the screen (components/MapTools.tsx).
     this.map.on('load', () => {

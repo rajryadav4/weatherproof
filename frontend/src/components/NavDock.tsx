@@ -16,8 +16,10 @@ interface Props {
 
 const ITEMS: { view: View; icon: string; label: string; short: string }[] = [
   { view: 'briefing', icon: 'bolt', label: 'Now', short: 'Now' },
+  { view: 'ask', icon: 'message', label: 'Ask', short: 'Ask' },
   { view: 'alerts', icon: 'bell', label: 'Alerts', short: 'Alerts' },
   { view: 'places', icon: 'shield', label: 'Safe places', short: 'Safe' },
+  { view: 'sim', icon: 'test', label: 'Simulator', short: 'Sim' },
 ];
 
 export default function NavDock({ view, onView, onHome, alertCount, hidden }: Props) {
@@ -51,11 +53,6 @@ export default function NavDock({ view, onView, onHome, alertCount, hidden }: Pr
             </a>
           );
         })}
-        <a className="nav-item" href={`${import.meta.env.BASE_URL}simulator.html`} title="Disaster simulator" aria-label="Disaster simulator"
-          style={{ '--i': ITEMS.length } as CSSProperties}>
-          <span className="nav-ico"><Icon name="test" /></span>
-          <span className="nav-label"><span className="nav-long">Simulator</span><span className="nav-short">Sim</span></span>
-        </a>
       </nav>
     </Floating>
   );

@@ -105,13 +105,6 @@ export function demoKey(path: string, init: RequestInit = {}): string | null {
     case '/api/routes': return 'routes';
     case '/api/routes/timeline': return 'timeline';
     case '/api/parking': return 'parking';
-    case '/api/assistant/status': return 'assistant_status';
-    case '/api/assistant': {
-      const m = String(body.message ?? '').toLowerCase();
-      if (/\b(where (should|can|do) i park|parking|park (near|by|around|close to))\b/.test(m)) return 'assistant_parking';
-      if (/^(how is|how's|what about|is [a-z])/.test(m) && !/\b(from|to)\b/.test(m)) return 'assistant_area';
-      return 'assistant_route';
-    }
     case '/api/alerts/active': return 'alerts_active';
     case '/api/alerts': return 'alerts_areas';
     case '/api/alerts/status': return 'alerts_status';
@@ -432,6 +425,12 @@ export interface Briefing {
   disclaimer: string;
 }
 
+// ---- Ask Weatherproof (Claude with tools) ----
+export interface AskTurn { role: 'user' | 'assistant'; text: string }
+export interface AskBody { message: string; history: AskTurn[]; lat?: number; lng?: number }
+export interface NavigateAction { type: 'navigate'; name: string; lat: number; lng: number; reason: string }
+export interface AskReply { reply: string; actions: NavigateAction[]; sources: { title: string; url: string }[]; model: string }
+
 export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
 
 export const api = {
@@ -452,9 +451,7 @@ export const api = {
     post<Timeline>('/api/routes/timeline', { ...body, from: pt(body.from), to: pt(body.to) }, signal),
   parking: (body: ParkingBody, signal?: AbortSignal) => post<ParkingResult>('/api/parking', { ...body, near: pt(body.near) }, signal),
 
-  assistant: (message: string, context: Record<string, unknown> | null, signal?: AbortSignal) =>
-    post<AssistantAnswer>('/api/assistant', { message, context }, signal),
-  assistantStatus: (signal?: AbortSignal) => get<AssistantStatus>('/api/assistant/status', signal),
+  ask: (body: AskBody, signal?: AbortSignal) => post<AskReply>('/api/assistant', body, signal),
 
   hazards: (signal?: AbortSignal) => get<{ hazards: Hazard[] }>('/api/hazards', signal),
   safePlaces: (bbox: BBox, kinds: string[], signal?: AbortSignal) => {

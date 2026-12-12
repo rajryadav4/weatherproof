@@ -14,7 +14,9 @@ export type { View } from '../lib/nav';
 
 /** The title, one line under it and the icon of the tab, for the screens that do not have a header of their own. */
 const TITLES: Partial<Record<View, { title: string; sub: string; icon: string }>> = {
-  places: { title: 'Safe places', sub: 'Find a safe place close to you', icon: 'shield' },
+  ask: { title: 'Ask Weatherproof', sub: 'Type or talk; Claude checks live sources', icon: 'message' },
+  sim: { title: 'Simulator', sub: 'Practice a calamity on the map', icon: 'test' },
+  places: { title: 'Safe places', sub: 'Safe places near you and your safety list', icon: 'shield' },
   alerts: { title: 'Alerts', sub: 'Official warnings near you', icon: 'bell' },
 };
 
