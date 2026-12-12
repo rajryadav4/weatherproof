@@ -18,8 +18,8 @@ function walkThrough(steps: View[]) {
   return { entries, ops };
 }
 
-test('home is the live briefing', () => {
-  assert.equal(HOME, 'briefing');
+test('home is Ask Tavily', () => {
+  assert.equal(HOME, 'ask');
 });
 
 test('the same screen does nothing', () => {
@@ -27,7 +27,7 @@ test('the same screen does nothing', () => {
 });
 
 test('tabs replace each other and Back returns home', () => {
-  const { entries, ops } = walkThrough(['alerts', 'places', 'briefing']);
+  const { entries, ops } = walkThrough(['alerts', 'places', 'ask']);
   assert.deepEqual(ops, ['push', 'replace', 'back']);
   assert.equal(entries, 1);
 });

@@ -175,7 +175,7 @@ export default function App() {
     const q = new URLSearchParams(location.search);
     const hash = q.get('guide');
     if (!hash) return;
-    history.replaceState(history.state, '', `${location.pathname}${location.hash || '#/briefing'}`);
+    history.replaceState(history.state, '', `${location.pathname}${location.hash || '#/ask'}`);
     const dec = decodeScenario(hash);
     const p = new URLSearchParams(hash);
     if (dec?.scenario.origin && dec.scenario.event) {
@@ -304,7 +304,7 @@ export default function App() {
 
   // Calamity notifications: a system notification (when allowed) and a toast for each new alert covering you.
   // Tavily Monitor finds something new on the web: a toast that opens Now, where the live Tavily updates are.
-  useMonitor((e) => showToast(`${e.monitorName}: ${e.title}`, { duration: 10000, actionLabel: 'View', onAction: () => go('briefing') }));
+  useMonitor((e) => showToast(`${e.monitorName}: ${e.title}`, { duration: 10000, actionLabel: 'View', onAction: () => go('ask') }));
   useCalamityNotify(survival.alerts, (a) => showToast(`Alert near you: ${a.event}. ${a.headline ?? ''}`, { duration: 12000, actionLabel: 'View', onAction: () => go('alerts') }));
 
   const onDemo = (h: string) => {
@@ -355,7 +355,7 @@ export default function App() {
             ) : (
               <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
                 {view === 'briefing' && <BriefingView onAlerts={() => go('alerts')} onPlaces={() => go('places')} onAsk={() => go('ask')} />}
-                {view === 'ask' && <AskView onNavigate={navigateTo} />}
+                {view === 'ask' && <AskView onNavigate={navigateTo} onAlerts={() => go('alerts')} />}
                 {view === 'sim' && <SimView onNavigate={navigateTo} />}
                 {view === 'plan' && <PlanView onNavigate={navigateTo} />}
                 {view === 'alerts' && (

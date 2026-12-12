@@ -18,6 +18,7 @@ import { speechLang, useLang } from '../../lib/lang';
 import More from '../More';
 import { CapTag, EntityCard, LISTS, ListResult, RUMOR_EXAMPLES, RumorResult, StackHero } from '../tavily/parts';
 import { Icon } from '../ui';
+import TavilyLive from '../briefing/TavilyLive';
 import Rich from './Rich';
 
 type Mode = 'ask' | 'rumor' | 'entity' | 'list' | 'research';
@@ -49,7 +50,7 @@ const BY_MODE = Object.fromEntries(MODES.map((m) => [m.mode, m])) as Record<Mode
 
 let seq = 0;
 
-export default function AskView({ onNavigate }: { onNavigate: (a: NavigateAction) => void }) {
+export default function AskView({ onNavigate, onAlerts }: { onNavigate: (a: NavigateAction) => void; onAlerts: () => void }) {
   const { location } = useApp();
   const lang = useLang();
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -168,6 +169,16 @@ export default function AskView({ onNavigate }: { onNavigate: (a: NavigateAction
 
   return (
     <section aria-label="Ask Tavily" className="ask tavily">
+      <div className="section fold-list">
+        <details className="fold-card is-note" open>
+          <summary>
+            <span className="fold-dot" aria-hidden="true" />
+            <span className="fold-text"><b>Live updates from the web</b><small>What Tavily just found on official pages and in the news</small></span>
+            <Icon name="chevron" className="icon-sm fold-chev" />
+          </summary>
+          <div className="fold-body"><TavilyLive onAlerts={onAlerts} /></div>
+        </details>
+      </div>
       <div className="section ask-head">
         <div className="ask-modes" role="tablist" aria-label="What kind of answer">
           {MODES.map((x) => (

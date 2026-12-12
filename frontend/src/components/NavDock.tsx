@@ -15,8 +15,8 @@ interface Props {
 }
 
 const ITEMS: { view: View; icon: string; label: string; short: string }[] = [
-  { view: 'briefing', icon: 'bolt', label: 'Now', short: 'Now' },
   { view: 'ask', icon: 'message', label: 'Ask Tavily', short: 'Ask' },
+  { view: 'briefing', icon: 'bolt', label: 'Now', short: 'Now' },
   { view: 'alerts', icon: 'bell', label: 'Alerts', short: 'Alerts' },
   { view: 'places', icon: 'shield', label: 'Safe places', short: 'Safe' },
   { view: 'plan', icon: 'users', label: 'Plan', short: 'Plan' },
@@ -34,7 +34,7 @@ export default function NavDock({ view, onView, onHome, alertCount, hidden }: Pr
   return (
     <Floating>
       <nav className="nav-dock" aria-label="Main">
-        <a className="rail-brand" href="#/briefing" title="Weatherproof: Home" aria-label="Weatherproof home" onClick={(e) => {
+        <a className="rail-brand" href="#/ask" title="Weatherproof: Home" aria-label="Weatherproof home" onClick={(e) => {
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
           onHome();

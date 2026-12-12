@@ -68,7 +68,7 @@ function CrawlCard() {
         <>
           {!data.enabled && <p className="form-error">{data.note}</p>}
           <p className="tv-stat"><b>{data.pages}</b> official pages kept · <b>{data.freshThisWeek}</b> new or changed this week{lastRun ? ` · last crawl ${relativeTime(lastRun)}` : ''}</p>
-          {data.fresh.length > 0 && (
+          {(data.fresh ?? []).length > 0 && (
             <ul className="tv-changes">
               {data.fresh.slice(0, 6).map((p) => (
                 <li key={p.url}>
@@ -78,7 +78,7 @@ function CrawlCard() {
               ))}
             </ul>
           )}
-          <More label={`${data.sources.length} official sources`}>
+          <More label={`${(data.sources ?? []).length} official sources`}>
             <ul className="tv-monitors">
               {data.sources.map((s) => (
                 <li key={s.id}>
@@ -109,7 +109,8 @@ function MonitorCard() {
     setBusy(true); setError(null);
     api.monitorRun().then(setData).catch((e) => setError(errorMessage(e, 'the monitor'))).finally(() => setBusy(false));
   };
-  const lastRun = data?.monitors.map((m) => m.lastRun).filter(Boolean).sort().pop();
+  const lastRun = (data?.monitors ?? []).map((m) => m.lastRun).filter(Boolean).sort().pop();
+  const changes = data?.changes ?? [];
   return (
     <Card cap="monitor" title="What changed" sub="New and changed official pages from the crawler, plus news searches, flagging only what is new since the last check."
       action={<button className="link" type="button" onClick={runNow} disabled={busy || data?.enabled === false}>{busy ? 'Checking…' : 'Check now'}</button>}>
@@ -117,11 +118,11 @@ function MonitorCard() {
       {!data && !error && <div className="skeleton skeleton-sm" aria-hidden="true" />}
       {data && (
         <>
-          {data.changes.length === 0
+          {changes.length === 0
             ? <p className="ok-note">{lastRun ? 'No changes on watched sources since the baseline.' : 'Not checked yet: the first check saves a baseline.'}</p>
             : (
               <ul className="tv-changes">
-                {data.changes.slice(0, 8).map((c) => (
+                {changes.slice(0, 8).map((c) => (
                   <li key={`${c.url}-${c.at}`}>
                     <a href={c.url} target="_blank" rel="noreferrer"><b>{c.title}</b></a>
                     <small> · {c.monitor} · {relativeTime(c.at)}</small>
@@ -131,12 +132,12 @@ function MonitorCard() {
               </ul>
             )}
           <p className="hint">Every {data.cadenceMinutes} min{lastRun ? `, last ${relativeTime(lastRun)}` : ''}. Changes go into the live briefing.</p>
-          <More label={`Watching ${data.monitors.length} sources`}>
+          <More label={`Watching ${(data.monitors ?? []).length} sources`}>
             <ul className="tv-monitors">
-              {data.monitors.map((m) => (
+              {(data.monitors ?? []).map((m) => (
                 <li key={m.id}>
-                  <b>{m.name}</b> <span className={`tv-state is-${m.status}`}>{m.status.replace('_', ' ')}</span>
-                  <br /><small>{m.kind === 'search' ? `Search “${m.query}” (max_age_hours ${m.maxAgeHours})` : m.urls.join(', ')}</small>
+                  <b>{m.name}</b> <span className={`tv-state is-${m.status ?? 'unknown'}`}>{(m.status ?? 'watching').replace('_', ' ')}</span>
+                  <br /><small>{m.kind === 'search' ? `Search “${m.query}” (max_age_hours ${m.maxAgeHours})` : (m.urls ?? []).join(', ')}</small>
                   <br /><small>Alert when: {m.alertWhen}</small>
                   {m.error && <><br /><small className="form-error">{m.error}</small></>}
                 </li>
